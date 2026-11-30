@@ -14,10 +14,9 @@ Paths below are relative to `assets/{os}/{arch}/bin/`.
 1. scrcpy
 -------------------------------------------------------------------------------
 
-Component:  scrcpy, scrcpy-server
-Version:    3.3.4 (as bundled)
-Paths:      scrcpy/scrcpy, scrcpy/scrcpy-server, scrcpy/scrcpy.exe,
-            scrcpy/scrcpy.1, and related launcher scripts under scrcpy/
+Component:  scrcpy-server
+Version:    5.0.1 (as bundled)
+Paths:      scrcpy/scrcpy-server
 Source:     https://github.com/Genymobile/scrcpy
 Copyright:  Copyright (C) Genymobile and contributors
 License:    Apache License, Version 2.0

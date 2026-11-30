@@ -2,7 +2,7 @@ package scrcpy
 
 import "fmt"
 
-const ServerVersion = "3.3.4"
+const ServerVersion = "5.0.1"
 
 const (
 	ControlTypeInjectKeycode     = 0
@@ -11,10 +11,10 @@ const (
 	ControlTypeInjectScrollEvent = 3
 	ControlTypeBackOrScreenOn    = 4
 	ControlTypeExpandPanel       = 5
-	ControlTypeCollapsePanel     = 6
-	ControlTypeGetClipboard      = 7
-	ControlTypeSetClipboard      = 8
-	ControlTypeRotateDevice      = 9
+	ControlTypeCollapsePanel     = 7
+	ControlTypeGetClipboard      = 8
+	ControlTypeSetClipboard      = 9
+	ControlTypeRotateDevice      = 11
 )
 
 const (
@@ -28,6 +28,13 @@ const (
 	CodecH264 = 0
 	CodecH265 = 1
 	CodecAV1  = 2
+)
+
+const (
+	videoHeaderSize = 12
+	sessionFlag     = 1 << 63
+	configFlag      = 1 << 62
+	keyFrameFlag    = 1 << 61
 )
 
 type FrameHeader struct {
@@ -72,7 +79,7 @@ func DefaultOptions() Options {
 func (o Options) ToServerArgs(scid int64) []string {
 	args := []string{
 		ServerVersion,
-		fmt.Sprintf("scid=%x", scid),
+		fmt.Sprintf("scid=%08x", scid),
 		"max_size=" + intToStr(o.MaxSize),
 		"max_fps=" + intToStr(o.MaxFPS),
 		"video_codec=" + o.VideoCodec,
@@ -81,12 +88,12 @@ func (o Options) ToServerArgs(scid int64) []string {
 		"control=true",
 		"send_device_meta=true",
 		"send_frame_meta=true",
-		"send_codec_meta=true",
+		"send_stream_meta=true",
 		"send_dummy_byte=true",
 		"cleanup=true",
 		"log_level=info",
 	}
-	// scrcpy 3.3.x: video_codec_options. Android KEY_I_FRAME_INTERVAL is in seconds,
+	// Android KEY_I_FRAME_INTERVAL is in seconds,
 	// so convert KeyFrameInterval (frames) using MaxFPS.
 	if o.KeyFrameInterval > 0 {
 		maxFps := o.MaxFPS

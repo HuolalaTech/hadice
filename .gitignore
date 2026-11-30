@@ -3,10 +3,8 @@ node_modules
 frontend/dist
 dist/
 .task/
-bin/
+/bin/
 wails_windows_*.syso
-!assets/windows/*/bin/
-!assets/windows/*/bin/**
 .idea/
 /hadice-cli
 .codegraph/

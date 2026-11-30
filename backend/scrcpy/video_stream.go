@@ -38,18 +38,25 @@ func (v *VideoStream) ReadFrame() (*VideoFrame, error) {
 		return nil, io.ErrClosedPipe
 	}
 
-	header := make([]byte, 12)
-	if _, err := io.ReadFull(v.conn, header); err != nil {
-		log.Printf("[VideoStream] Failed to read header: %v", err)
-		return nil, err
+	var header [videoHeaderSize]byte
+	var ptsAndFlags uint64
+	for {
+		if _, err := io.ReadFull(v.conn, header[:]); err != nil {
+			log.Printf("[VideoStream] Failed to read header: %v", err)
+			return nil, err
+		}
+		ptsAndFlags = binary.BigEndian.Uint64(header[:8])
+		if ptsAndFlags&sessionFlag == 0 {
+			break
+		}
+		// Session headers have no payload. The next H.264 config updates
+		// the decoder and the touch dimensions through the existing SPS path.
 	}
-
-	ptsAndFlags := binary.BigEndian.Uint64(header[0:8])
 	packetSize := binary.BigEndian.Uint32(header[8:12])
 
-	config := (ptsAndFlags>>63)&1 == 1
-	keyframe := (ptsAndFlags>>62)&1 == 1
-	pts := int64(ptsAndFlags & 0x3FFFFFFFFFFFFFFF)
+	config := ptsAndFlags&configFlag != 0
+	keyframe := ptsAndFlags&keyFrameFlag != 0
+	pts := int64(ptsAndFlags & (keyFrameFlag - 1))
 
 	if packetSize > 10*1024*1024 {
 		log.Printf("[VideoStream] Packet size too large: %d (header: %x)", packetSize, header)

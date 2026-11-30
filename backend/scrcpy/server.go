@@ -1,6 +1,7 @@
 package scrcpy
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -121,7 +122,7 @@ func (s *Server) pushServer(ctx context.Context) error {
 
 func (s *Server) setupForward(ctx context.Context) error {
 	adbPath := adb.GetAdbPath()
-	socketName := fmt.Sprintf("scrcpy_%x", s.scid)
+	socketName := fmt.Sprintf("scrcpy_%08x", s.scid)
 	args := []string{"-s", s.deviceID, "forward",
 		fmt.Sprintf("tcp:%d", s.localPort),
 		fmt.Sprintf("localabstract:%s", socketName)}
@@ -195,128 +196,103 @@ func (s *Server) connectSockets(ctx context.Context) error {
 	addr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
 	log.Printf("[Scrcpy Server] Connecting to sockets at: %s", addr)
 
-	s.videoConn = nil
-	s.controlConn = nil
-
+	dialer := net.Dialer{Timeout: 2 * time.Second}
 	var videoErr error
-	for i := 0; i < 15; i++ {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
+	for attempt := 1; attempt <= 15; attempt++ {
+		conn, err := dialer.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			// ADB forward can accept TCP before the device socket is ready.
+			err = readDummyByte(conn)
+			if err == nil {
+				s.videoConn = conn
+				log.Printf("[Scrcpy Server] Video socket ready on attempt %d", attempt)
+				break
+			}
+			conn.Close()
 		}
-
-		s.videoConn, videoErr = net.DialTimeout("tcp", addr, 2*time.Second)
-		if videoErr == nil {
-			log.Printf("[Scrcpy Server] Video socket connected on attempt %d", i+1)
-			break
+		videoErr = err
+		if attempt < 15 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(300 * time.Millisecond):
+			}
 		}
-		log.Printf("[Scrcpy Server] Video socket connection attempt %d failed: %v", i+1, videoErr)
-		time.Sleep(300 * time.Millisecond)
 	}
-	if videoErr != nil {
-		return fmt.Errorf("failed to connect video socket after 15 attempts: %w", videoErr)
+	if s.videoConn == nil {
+		return fmt.Errorf("video socket handshake failed after 15 attempts: %w", videoErr)
 	}
 
-	time.Sleep(300 * time.Millisecond)
-
-	var controlErr error
-	for i := 0; i < 15; i++ {
-		select {
-		case <-ctx.Done():
-			s.videoConn.Close()
-			s.videoConn = nil
-			return ctx.Err()
-		default:
-		}
-
-		s.controlConn, controlErr = net.DialTimeout("tcp", addr, 2*time.Second)
-		if controlErr == nil {
-			log.Printf("[Scrcpy Server] Control socket connected on attempt %d", i+1)
-			break
-		}
-		log.Printf("[Scrcpy Server] Control socket connection attempt %d failed: %v", i+1, controlErr)
-		time.Sleep(300 * time.Millisecond)
+	controlConn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		s.closeSockets()
+		return fmt.Errorf("connect control socket: %w", err)
 	}
-	if controlErr != nil {
-		s.videoConn.Close()
-		s.videoConn = nil
-		return fmt.Errorf("failed to connect control socket after 15 attempts: %w", controlErr)
-	}
+	s.controlConn = controlConn
 
-	if err := s.readDeviceMeta(); err != nil {
-		log.Printf("[Scrcpy Server] Warning: failed to read device meta: %v", err)
-	}
-
-	if err := s.readCodecMeta(); err != nil {
-		log.Printf("[Scrcpy Server] Failed to read codec meta: %v, closing sockets", err)
-		s.videoConn.Close()
-		s.controlConn.Close()
-		s.videoConn = nil
-		s.controlConn = nil
-		return fmt.Errorf("failed to read codec metadata: %w", err)
+	if err := s.readStreamMeta(); err != nil {
+		s.closeSockets()
+		return fmt.Errorf("read stream metadata: %w", err)
 	}
 
 	log.Printf("[Scrcpy Server] Sockets connected successfully")
 	return nil
 }
 
-func (s *Server) readDeviceMeta() error {
-	s.videoConn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	defer s.videoConn.SetReadDeadline(time.Time{})
+func readDummyByte(conn net.Conn) error {
+	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	defer conn.SetReadDeadline(time.Time{})
 
-	dummyBuf := make([]byte, 1)
-	if _, err := io.ReadFull(s.videoConn, dummyBuf); err != nil {
+	var dummy [1]byte
+	if _, err := io.ReadFull(conn, dummy[:]); err != nil {
 		return fmt.Errorf("read dummy byte: %w", err)
 	}
-	log.Printf("[Scrcpy Server] Dummy byte received: 0x%02x", dummyBuf[0])
+	if dummy[0] != 0 {
+		return fmt.Errorf("unexpected dummy byte: 0x%02x", dummy[0])
+	}
+	return nil
+}
+
+func (s *Server) readStreamMeta() error {
+	s.videoConn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	defer s.videoConn.SetReadDeadline(time.Time{})
 
 	nameBuf := make([]byte, 64)
 	if _, err := io.ReadFull(s.videoConn, nameBuf); err != nil {
 		return fmt.Errorf("read device name: %w", err)
 	}
 
-	var nameEnd int
-	for i := 0; i < 64; i++ {
-		if nameBuf[i] == 0 {
-			nameEnd = i
-			break
-		}
+	s.deviceName = string(bytes.TrimRight(nameBuf, "\x00"))
+
+	var codec [4]byte
+	if _, err := io.ReadFull(s.videoConn, codec[:]); err != nil {
+		return fmt.Errorf("read codec ID: %w", err)
 	}
-	if nameEnd == 0 {
-		nameEnd = 64
-	}
-	s.deviceName = string(nameBuf[:nameEnd])
-	log.Printf("[Scrcpy Server] Device name: %q (len: %d)", s.deviceName, nameEnd)
-
-	return nil
-}
-
-func (s *Server) readCodecMeta() error {
-	s.videoConn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	defer s.videoConn.SetReadDeadline(time.Time{})
-
-	buf := make([]byte, 12)
-	if _, err := io.ReadFull(s.videoConn, buf); err != nil {
-		return fmt.Errorf("read codec metadata: %w", err)
-	}
-
-	log.Printf("[Scrcpy Server] Codec metadata bytes: %x", buf)
-
-	codecStr := string(buf[0:4])
-	width := binary.BigEndian.Uint32(buf[4:8])
-	height := binary.BigEndian.Uint32(buf[8:12])
+	codecStr := string(codec[:])
 
 	var codecID uint32
 	switch codecStr {
 	case "h264":
-		codecID = 0
+		codecID = CodecH264
 	case "h265":
-		codecID = 1
+		codecID = CodecH265
 	case "av01":
-		codecID = 2
+		codecID = CodecAV1
 	default:
-		codecID = 0
+		return fmt.Errorf("unsupported codec ID: %x", codec)
+	}
+
+	var header [videoHeaderSize]byte
+	if _, err := io.ReadFull(s.videoConn, header[:]); err != nil {
+		return fmt.Errorf("read initial video session header: %w", err)
+	}
+	if binary.BigEndian.Uint64(header[:8])&sessionFlag == 0 {
+		return fmt.Errorf("expected initial video session header, got %x", header)
+	}
+	width := binary.BigEndian.Uint32(header[4:8])
+	height := binary.BigEndian.Uint32(header[8:12])
+	if width == 0 || height == 0 {
+		return fmt.Errorf("invalid initial video size: %dx%d", width, height)
 	}
 
 	s.codecMeta = &CodecMetadata{
@@ -330,6 +306,18 @@ func (s *Server) readCodecMeta() error {
 	return nil
 }
 
+func (s *Server) closeSockets() {
+	if s.videoConn != nil {
+		s.videoConn.Close()
+		s.videoConn = nil
+	}
+
+	if s.controlConn != nil {
+		s.controlConn.Close()
+		s.controlConn = nil
+	}
+}
+
 func (s *Server) Stop() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -340,15 +328,7 @@ func (s *Server) Stop() error {
 
 	log.Printf("[Scrcpy Server] Stopping for device: %s", s.deviceID)
 
-	if s.videoConn != nil {
-		s.videoConn.Close()
-		s.videoConn = nil
-	}
-
-	if s.controlConn != nil {
-		s.controlConn.Close()
-		s.controlConn = nil
-	}
+	s.closeSockets()
 
 	s.stopProcess()
 	s.removeForward()
