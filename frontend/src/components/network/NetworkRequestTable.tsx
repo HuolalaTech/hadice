@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo, useCallback, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useMemo, useCallback, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Eraser, X, Clock, Star, PanelLeftClose, ListFilter, Globe } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -70,6 +70,7 @@ interface NetworkRequestTableProps {
 const ROW_HEIGHT = 64
 const BOUNDARY_HEIGHT = 40
 const OVERSCAN = 12
+const VIRTUALIZE_ABOVE = 256
 const URL_EXTRACT_STORAGE_KEY = 'network-capture-url-extract-regex' // 旧单值，迁移用
 const URL_EXTRACT_PATTERNS_KEY = 'network-capture-url-extract-regexes'
 const URL_EXTRACT_HISTORY_KEY = 'network-capture-url-extract-history'
@@ -469,6 +470,7 @@ const MemoizedRow = React.memo(function MemoizedRow({
   // 至少有收藏，右键菜单始终可用
   const hasOtherActions = !!(onExportRequest || onDeleteRequest || onMockRequest || extractedOk)
 
+  const canMockRequest = rowData.captureSource === 'Dart' ? undefined : onMockRequest
   // mock 行：左侧色条 + 淡底 + URL 着色，和普通请求一眼可分
   const rowTone = rowData.isMock
     ? rowData.isSelected
@@ -619,7 +621,7 @@ const MemoizedRow = React.memo(function MemoizedRow({
             复制接口
           </ContextMenuItem>
         )}
-        {extractedOk && (onExportRequest || onDeleteRequest || onMockRequest) && (
+        {extractedOk && (onExportRequest || onDeleteRequest || canMockRequest) && (
           <ContextMenuSeparator />
         )}
         {onExportRequest && (
@@ -632,9 +634,9 @@ const MemoizedRow = React.memo(function MemoizedRow({
             删除此请求
           </ContextMenuItem>
         )}
-        {(onExportRequest || onDeleteRequest) && onMockRequest && <ContextMenuSeparator />}
-        {onMockRequest && (
-          <ContextMenuItem onSelect={() => onMockRequest(rowData.request)}>
+        {(onExportRequest || onDeleteRequest) && canMockRequest && <ContextMenuSeparator />}
+        {canMockRequest && (
+          <ContextMenuItem onSelect={() => canMockRequest(rowData.request)}>
             mock此请求
           </ContextMenuItem>
         )}
@@ -810,36 +812,38 @@ export function NetworkRequestTable({
     return [...boundaryMarkers, ...effectiveFiltered].sort((a, b) => a.timestamp - b.timestamp)
   }, [requests, favoritesFilterOn, favorites, isFilterMode, searchQuery, searchMatches])
 
-  // ---- Pre-compute row data (all render fields) ---------------------------
   const selKey = selectedRequest ? getRequestKey(selectedRequest) : null
-
-  const rowsData = useMemo(() =>
-    allItems.map(item => buildRowData(item, selKey, selectedIds, searchMatches)),
-    [allItems, selKey, selectedIds, searchMatches]
+  const itemCount = allItems.length
+  // Keep small lists in the DOM so scroll jumps cannot expose unmounted rows.
+  const isVirtual = itemCount > VIRTUALIZE_ABOVE
+  const getItemKey = useCallback(
+    (index: number) => allItems[index]?.id || index,
+    [allItems]
   )
-
-  // ---- Virtualizer -------------------------------------------------------
   const rowVirtualizer = useVirtualizer({
-    count: rowsData.length,
+    count: itemCount,
+    enabled: isVirtual,
     getScrollElement: () => scrollRef.current,
-    estimateSize: useCallback(
-      (index: number) => rowsData[index]?.type === 'boundary' ? BOUNDARY_HEIGHT : ROW_HEIGHT,
-      [rowsData]
-    ),
+    getItemKey,
+    estimateSize: index => allItems[index]?.isSessionBoundary ? BOUNDARY_HEIGHT : ROW_HEIGHT,
+    initialOffset: () => scrollRef.current?.scrollTop ?? 0,
     overscan: OVERSCAN,
   })
 
-  // ---- Auto-scroll to latest ---------------------------------------------
-  useEffect(() => {
-    if (autoScrollEnabled && rowsData.length > prevCountRef.current && rowsData.length > 0) {
-      rowVirtualizer.scrollToIndex(rowsData.length - 1, { align: 'end' })
+  useLayoutEffect(() => {
+    if (autoScrollEnabled && itemCount > prevCountRef.current) {
+      if (isVirtual) {
+        rowVirtualizer.scrollToIndex(itemCount - 1, { align: 'end' })
+      } else if (scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+      }
     }
-    prevCountRef.current = rowsData.length
-  }, [rowsData.length, autoScrollEnabled, rowVirtualizer])
+    prevCountRef.current = itemCount
+  }, [itemCount, autoScrollEnabled, isVirtual, rowVirtualizer])
 
-  // ---- All-visible-selected for select-all checkbox -----------------------
-  const visibleRequests = rowsData.filter(r => r.type === 'request')
-  const allVisibleSelected = visibleRequests.length > 0 && visibleRequests.every(r => r.isChecked)
+  const visibleRequests = useMemo(() => allItems.filter(item => !item.isSessionBoundary), [allItems])
+  const allVisibleSelected = visibleRequests.length > 0 &&
+    visibleRequests.every(item => selectedIds?.has(getRequestKey(item)))
 
   // 抓包 URL 总数（不含会话分隔标记）；清空后为 0，计数隐藏
   const urlCount = useMemo(
@@ -851,6 +855,25 @@ export function NetworkRequestTable({
   const handleSelect = useCallback((req: NetworkRequest) => {
     onSelectRequest(req)
   }, [onSelectRequest])
+
+  const renderRow = (item: NetworkRequest, key: React.Key) => (
+    <MemoizedRow
+      key={key}
+      rowData={buildRowData(item, selKey, selectedIds, searchMatches)}
+      rowHeight={item.isSessionBoundary ? BOUNDARY_HEIGHT : ROW_HEIGHT}
+      showExportCheckboxes={showExportCheckboxes}
+      searchQuery={searchQuery}
+      isRegexMode={isRegexMode}
+      urlExtractPatterns={urlExtractPatterns}
+      isFavorite={!item.isSessionBoundary && isFavorite(item)}
+      onSelect={handleSelect}
+      onToggleCheck={onToggleSelect}
+      onToggleFavorite={toggleFavorite}
+      onExportRequest={onExportRequest}
+      onDeleteRequest={onDeleteRequest}
+      onMockRequest={onMockRequest}
+    />
+  )
 
   // 正则输入区：从「URL 计数」右侧一直铺到「一键清空(Eraser)」之前；单行不换行，超出省略
   // 注意：外层不要 overflow-hidden，否则会裁掉历史下拉
@@ -1084,48 +1107,31 @@ export function NetworkRequestTable({
           ref={scrollRef}
           className="flex-1 min-h-0 overflow-y-scroll scrollbar-stable"
         >
-          <div
-            style={{
-              height: rowVirtualizer.getTotalSize(),
-              position: 'relative',
-            }}
-          >
-            {rowVirtualizer.getVirtualItems().map(virtualRow => {
-              const rowData = rowsData[virtualRow.index]
-              if (!rowData) return null
+          {isVirtual ? (
+            <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
+              {rowVirtualizer.getVirtualItems().map(virtualRow => {
+                const item = allItems[virtualRow.index]
+                if (!item) return null
 
-              const rowHeight = rowData.type === 'boundary' ? BOUNDARY_HEIGHT : ROW_HEIGHT
-
-              return (
-                <div
-                  key={virtualRow.key}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    transform: `translateY(${virtualRow.start}px)`,
-                  }}
-                >
-                  <MemoizedRow
-                    rowData={rowData}
-                    rowHeight={rowHeight}
-                    showExportCheckboxes={showExportCheckboxes}
-                    searchQuery={searchQuery}
-                    isRegexMode={isRegexMode}
-                    urlExtractPatterns={urlExtractPatterns}
-                    isFavorite={rowData.type === 'request' ? isFavorite(rowData.request) : false}
-                    onSelect={handleSelect}
-                    onToggleCheck={onToggleSelect}
-                    onToggleFavorite={toggleFavorite}
-                    onExportRequest={onExportRequest}
-                    onDeleteRequest={onDeleteRequest}
-                    onMockRequest={onMockRequest}
-                  />
-                </div>
-              )
-            })}
-          </div>
+                return (
+                  <div
+                    key={virtualRow.key}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                  >
+                    {renderRow(item, virtualRow.key)}
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div>{allItems.map((item, index) => renderRow(item, getItemKey(index)))}</div>
+          )}
         </div>
       )}
     </div>

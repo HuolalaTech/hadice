@@ -3,6 +3,7 @@ package android
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -30,20 +31,54 @@ type CaptureConfig struct {
 }
 
 func StartAndroidCapture(config CaptureConfig) error {
-	overallStart := time.Now()
+	start := time.Now()
 	sessionKey := fmt.Sprintf("%s:%s", config.DeviceID, config.PackageName)
 	_, processName := getPackageNameForPID(config.DeviceID, config.PID)
 	if processName == "" {
 		processName = config.PackageName
 	}
 
+	server := &AndroidCaptureServer{
+		DeviceID: config.DeviceID, PackageName: config.PackageName, ProcessName: processName,
+		PID: config.PID, LocalPort: config.LocalPort, IsRunning: true,
+		Clients: make(map[string]*ClientSession), MockConfig: config.MockConfig,
+		CaptureRunID: fmt.Sprintf("%d", start.UnixNano()),
+		MonitorWake:  make(chan struct{}, 1), MonitorStop: make(chan struct{}),
+	}
+
 	androidServersMutex.Lock()
-	if existing, ok := androidCaptureServers[sessionKey]; ok && existing.IsRunning {
+	if existing := androidCaptureServers[sessionKey]; existing != nil && existing.IsRunning {
 		androidServersMutex.Unlock()
 		return fmt.Errorf("capture already running for %s", sessionKey)
 	}
+	dart := startDartCapture(config, server.CaptureRunID)
+	server.DartSession = dart
+	androidCaptureServers[sessionKey] = server
 	androidServersMutex.Unlock()
 
+	agentErr := startAndroidAgent(sessionKey, server, config)
+	dartActive := false
+	if agentErr != nil {
+		log.Printf("[AndroidCapture] Agent start failed for PID %d: %v", config.PID, agentErr)
+		dartActive = dart.waitActive(server.MonitorStop)
+	}
+
+	androidServersMutex.Lock()
+	defer androidServersMutex.Unlock()
+	if androidCaptureServers[sessionKey] != server {
+		return fmt.Errorf("capture session stopped")
+	}
+	if agentErr != nil && !dartActive {
+		cleanupAndroidCaptureServerLocked(sessionKey, server, false)
+		return agentErr
+	}
+	server.WebViewSession = StartWebViewCDPSession(config, server.CaptureRunID)
+	go monitorAndroidCaptureProcess(sessionKey, server, config, agentErr != nil)
+	return nil
+}
+
+func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config CaptureConfig) (startErr error) {
+	overallStart := time.Now()
 	agentLoaded, err := IsAgentLoaded(config.DeviceID, config.PackageName, config.PID)
 	if err != nil {
 		return fmt.Errorf("failed to detect whether agent is loaded: %w", err)
@@ -85,7 +120,6 @@ func StartAndroidCapture(config CaptureConfig) error {
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "address already in use") {
 			log.Printf("[AndroidCapture] Port %d is in use, cleaning all stale Android captures on this port and retrying once", config.LocalPort)
-			StopAndroidCapturesByPort(config.LocalPort)
 			time.Sleep(300 * time.Millisecond)
 			listener, err = net.Listen("tcp", listenAddr)
 		}
@@ -97,24 +131,38 @@ func StartAndroidCapture(config CaptureConfig) error {
 		}
 	}
 
-	server := &AndroidCaptureServer{
-		DeviceID:     config.DeviceID,
-		PackageName:  config.PackageName,
-		ProcessName:  processName,
-		PID:          config.PID,
-		LocalPort:    config.LocalPort,
-		Server:       listener,
-		IsRunning:    true,
-		Clients:      make(map[string]*ClientSession),
-		MockConfig:   config.MockConfig,
-		CaptureRunID: fmt.Sprintf("%d", overallStart.UnixNano()),
-		MonitorWake:  make(chan struct{}, 1),
-		MonitorStop:  make(chan struct{}),
-	}
-
 	androidServersMutex.Lock()
-	androidCaptureServers[sessionKey] = server
+	if androidCaptureServers[sessionKey] != server {
+		androidServersMutex.Unlock()
+		listener.Close()
+		return fmt.Errorf("capture session stopped")
+	}
+	server.Server = listener
 	androidServersMutex.Unlock()
+
+	reverseReady, jdwpReady := false, false
+	defer func() {
+		if startErr == nil {
+			return
+		}
+		androidServersMutex.Lock()
+		defer androidServersMutex.Unlock()
+		if androidCaptureServers[sessionKey] != server {
+			return
+		}
+		listener.Close()
+		server.Server = nil
+		for id, client := range server.Clients {
+			client.Conn.Close()
+			delete(server.Clients, id)
+		}
+		if jdwpReady {
+			_ = RemovePortForward(config.DeviceID, config.LocalPort+1)
+		}
+		if reverseReady {
+			_ = RemoveReversePortForward(config.DeviceID, config.LocalPort)
+		}
+	}()
 
 	// 2. 设置反向端口转发：手机端口 -> 桌面端口
 	// Agent 连接手机的 127.0.0.1:localPort 会被转发到桌面的 localPort
@@ -122,10 +170,8 @@ func StartAndroidCapture(config CaptureConfig) error {
 	agentPort := config.LocalPort
 	reverseStepStart := time.Now()
 	log.Printf("[AndroidCapture] Setting up reverse port forward: tcp:%d (device) -> tcp:%d (desktop)", agentPort, config.LocalPort)
-	if err := SetupReversePortForwardWithVerify(config.DeviceID, agentPort); err != nil {
-		androidServersMutex.Lock()
-		cleanupAndroidCaptureServerLocked(sessionKey, server, false)
-		androidServersMutex.Unlock()
+	reverseReady = true
+	if err := setupAndroidCaptureReverse(sessionKey, server); err != nil {
 		return fmt.Errorf("failed to setup reverse port forward: %w", err)
 	}
 	log.Printf("[AndroidCapture] step[reverse port forward] took %dms", time.Since(reverseStepStart).Milliseconds())
@@ -135,31 +181,25 @@ func StartAndroidCapture(config CaptureConfig) error {
 		// 3. 设置 JDWP 端口转发（仅首次注入的 AM 失败回退需要）
 		jdwpStepStart := time.Now()
 		log.Printf("[AndroidCapture] Setting up JDWP forward: tcp:%d -> jdwp:%d", jdwpPort, config.PID)
-		if err := SetupJDWPForward(config.DeviceID, jdwpPort, config.PID); err != nil {
-			RemoveReversePortForward(config.DeviceID, agentPort)
-			androidServersMutex.Lock()
-			cleanupAndroidCaptureServerLocked(sessionKey, server, false)
-			androidServersMutex.Unlock()
+		if err := withActiveAndroidCapture(sessionKey, server, func() error {
+			jdwpReady = true
+			return SetupJDWPForward(config.DeviceID, jdwpPort, config.PID)
+		}); err != nil {
 			return fmt.Errorf("failed to setup JDWP forward: %w", err)
 		}
 		log.Printf("[AndroidCapture] step[jdwp forward] took %dms", time.Since(jdwpStepStart).Milliseconds())
 	}
 
 	// 启动接受连接的 goroutine（必须在 attach agent 之前）
-	go acceptAndroidConnections(server, config.EmitEvent)
+	go acceptAndroidConnections(server, listener, config.EmitEvent)
 
 	if agentLoaded {
 		// 已加载的 agent 会在 reverse/server 恢复后自行重连；禁止覆盖 so 或再次 attach。
 		if !waitForAndroidAgentConnection(sessionKey, server, 8*time.Second) {
-			RemoveReversePortForward(config.DeviceID, agentPort)
-			androidServersMutex.Lock()
-			cleanupAndroidCaptureServerLocked(sessionKey, server, false)
-			androidServersMutex.Unlock()
 			return fmt.Errorf("恢复抓取失败，请重启目标APP再次抓包")
 		}
 		log.Printf("[AndroidCapture] Restored capture for %s (PID: %d), total took %dms",
 			config.PackageName, config.PID, time.Since(overallStart).Milliseconds())
-		startAndroidCaptureBackgroundServices(sessionKey, server, config)
 		return nil
 	}
 
@@ -171,31 +211,17 @@ func StartAndroidCapture(config CaptureConfig) error {
 		log.Printf("[AndroidCapture] am attach-agent failed, trying JDWP: %v", attachErr)
 		attachErr = AttachAgentViaJDWP(config.DeviceID, config.PID, jdwpPort, appAgentPath)
 		if attachErr != nil {
-			RemovePortForward(config.DeviceID, jdwpPort)
-			RemoveReversePortForward(config.DeviceID, agentPort)
-			androidServersMutex.Lock()
-			cleanupAndroidCaptureServerLocked(sessionKey, server, false)
-			androidServersMutex.Unlock()
 			return fmt.Errorf("failed to attach agent (both am and JDWP failed): %w", attachErr)
 		}
 	}
 	log.Printf("[AndroidCapture] step[attach agent] took %dms", time.Since(attachStepStart).Milliseconds())
-
-	// WebView uses Chromium DevTools Protocol rather than the JVMTI HTTP hooks.
-	// Keep it as a parallel session and merge its records through the same event.
-	startAndroidCaptureBackgroundServices(sessionKey, server, config)
 
 	log.Printf("[AndroidCapture] Started capture for %s (PID: %d, Port: %d), total took %dms",
 		config.PackageName, config.PID, config.LocalPort, time.Since(overallStart).Milliseconds())
 	return nil
 }
 
-func startAndroidCaptureBackgroundServices(sessionKey string, server *AndroidCaptureServer, config CaptureConfig) {
-	server.WebViewSession = StartWebViewCDPSession(config, server.CaptureRunID)
-	go monitorAndroidCaptureProcess(sessionKey, server, config)
-}
-
-func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServer, config CaptureConfig) {
+func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, retryAgent bool) {
 	const (
 		normalPollInterval  = 1 * time.Second
 		waitingPollInterval = 500 * time.Millisecond
@@ -205,6 +231,7 @@ func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServe
 	defer timer.Stop()
 
 	waitingForRestart := false
+	nextAgentRetry := time.Now().Add(5 * time.Second)
 	for {
 		select {
 		case <-server.MonitorStop:
@@ -235,6 +262,10 @@ func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServe
 				androidServersMutex.Lock()
 				if current, ok := androidCaptureServers[sessionKey]; ok && current == server {
 					current.WaitingForRestart = true
+					if current.DartSession != nil {
+						current.DartSession.stop()
+						current.DartSession = nil
+					}
 				}
 				androidServersMutex.Unlock()
 				emitAndroidProcessEvent(config.EmitEvent, "androidCapture:processExited", server, map[string]interface{}{
@@ -247,6 +278,14 @@ func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServe
 		}
 
 		if !waitingForRestart && pid == oldPID {
+			if retryAgent && !time.Now().Before(nextAgentRetry) {
+				dart, hasAgent := restartDartCapture(sessionKey, server, config, pid)
+				if dart == nil {
+					return
+				}
+				retryAgent = restoreAndroidAgent(sessionKey, server, config, pid, hasAgent) != nil
+				nextAgentRetry = time.Now().Add(5 * time.Second)
+			}
 			resetAndroidProcessMonitorTimer(timer, normalPollInterval)
 			continue
 		}
@@ -255,7 +294,21 @@ func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServe
 			"oldPid": oldPID,
 			"newPid": pid,
 		})
-		if err := reattachAndroidCaptureProcess(sessionKey, server, config, pid); err != nil {
+		dart, hasAgent := restartDartCapture(sessionKey, server, config, pid)
+		if dart == nil {
+			return
+		}
+		agentErr := restoreAndroidAgent(sessionKey, server, config, pid, hasAgent)
+		retryAgent = agentErr != nil
+		nextAgentRetry = time.Now().Add(5 * time.Second)
+		if agentErr != nil && dart.waitActive(server.MonitorStop) {
+			log.Printf("[AndroidCapture] Dart is active for PID %d; retrying Agent in background: %v", pid, agentErr)
+			agentErr = nil
+		}
+		if agentErr == nil {
+			agentErr = restartAndroidWebViewSession(sessionKey, server, config, pid)
+		}
+		if err := agentErr; err != nil {
 			if !isAndroidCaptureServerActive(sessionKey, server) {
 				return
 			}
@@ -275,8 +328,10 @@ func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServe
 		if current, ok := androidCaptureServers[sessionKey]; ok && current == server && current.IsRunning {
 			current.PID = pid
 			current.WaitingForRestart = false
-			current.PendingPID = 0
-			current.PendingStartSeq = 0
+			if !retryAgent {
+				current.PendingPID = 0
+				current.PendingStartSeq = 0
+			}
 			switched = true
 		}
 		androidServersMutex.Unlock()
@@ -292,6 +347,51 @@ func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServe
 		waitingForRestart = false
 		resetAndroidProcessMonitorTimer(timer, normalPollInterval)
 	}
+}
+
+func restoreAndroidAgent(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, pid int, hasAgent bool) error {
+	if hasAgent {
+		return reattachAndroidCaptureProcess(sessionKey, server, config, pid)
+	}
+	config.PID = pid
+	return startAndroidAgent(sessionKey, server, config)
+}
+
+func restartDartCapture(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, pid int) (*dartCaptureSession, bool) {
+	androidServersMutex.Lock()
+	defer androidServersMutex.Unlock()
+	if androidCaptureServers[sessionKey] != server || !server.IsRunning {
+		return nil, false
+	}
+	if server.DartSession == nil || server.DartSession.pid != pid {
+		if server.DartSession != nil {
+			server.DartSession.stop()
+		}
+		config.PID = pid
+		server.DartSession = startDartCapture(config, server.CaptureRunID)
+	}
+	return server.DartSession, server.Server != nil
+}
+
+// Serialize port setup with cleanup so a stopped session cannot recreate its forwards.
+func withActiveAndroidCapture(sessionKey string, server *AndroidCaptureServer, action func() error) error {
+	androidServersMutex.Lock()
+	defer androidServersMutex.Unlock()
+	if androidCaptureServers[sessionKey] != server || !server.IsRunning {
+		return fmt.Errorf("capture session stopped")
+	}
+	return action()
+}
+
+func setupAndroidCaptureReverse(sessionKey string, server *AndroidCaptureServer) error {
+	port := fmt.Sprintf("tcp:%d", server.LocalPort)
+	if err := withActiveAndroidCapture(sessionKey, server, func() error {
+		return SetupReversePortForward(server.DeviceID, port, port)
+	}); err != nil {
+		return err
+	}
+
+	return waitForReversePortForward(server.DeviceID, server.LocalPort, server.MonitorStop)
 }
 
 func isAndroidCaptureServerActive(sessionKey string, server *AndroidCaptureServer) bool {
@@ -325,7 +425,7 @@ func reattachAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServ
 	connectionSeq := current.PendingStartSeq
 	androidServersMutex.Unlock()
 
-	if err := SetupReversePortForwardWithVerify(server.DeviceID, server.LocalPort); err != nil {
+	if err := setupAndroidCaptureReverse(sessionKey, server); err != nil {
 		return fmt.Errorf("failed to restore reverse port forward: %w", err)
 	}
 
@@ -347,8 +447,10 @@ func reattachAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServ
 			appAgentPath = DefaultAgentRemotePath
 		}
 
-		_ = RemovePortForward(server.DeviceID, jdwpPort)
-		if err := SetupJDWPForward(server.DeviceID, jdwpPort, newPID); err != nil {
+		if err := withActiveAndroidCapture(sessionKey, server, func() error {
+			_ = RemovePortForward(server.DeviceID, jdwpPort)
+			return SetupJDWPForward(server.DeviceID, jdwpPort, newPID)
+		}); err != nil {
 			return fmt.Errorf("failed to setup JDWP forward for new PID %d: %w", newPID, err)
 		}
 
@@ -365,7 +467,7 @@ func reattachAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServ
 		return fmt.Errorf("new PID %d did not connect within 8 seconds", newPID)
 	}
 
-	return restartAndroidWebViewSession(sessionKey, server, config, newPID)
+	return nil
 }
 
 func restartAndroidWebViewSession(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, newPID int) error {
@@ -416,7 +518,11 @@ func waitForAndroidAgentConnectionAfter(sessionKey string, server *AndroidCaptur
 		if time.Now().After(deadline) {
 			return false
 		}
-		<-ticker.C
+		select {
+		case <-server.MonitorStop:
+			return false
+		case <-ticker.C:
+		}
 	}
 }
 
@@ -459,17 +565,21 @@ func waitForAndroidAgentConnection(sessionKey string, server *AndroidCaptureServ
 		if time.Now().After(deadline) {
 			return false
 		}
-		<-ticker.C
+		select {
+		case <-server.MonitorStop:
+			return false
+		case <-ticker.C:
+		}
 	}
 }
 
-func acceptAndroidConnections(server *AndroidCaptureServer, emitEvent EventEmitFunc) {
+func acceptAndroidConnections(server *AndroidCaptureServer, listener net.Listener, emitEvent EventEmitFunc) {
 	log.Printf("[AndroidCapture] acceptAndroidConnections started, listening on port %d", server.LocalPort)
 	for {
 		log.Printf("[AndroidCapture] Waiting for connection...")
-		conn, err := server.Server.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
-			if server.IsRunning {
+			if !errors.Is(err, net.ErrClosed) {
 				log.Printf("[AndroidCapture] Accept error: %v", err)
 			}
 			return
@@ -487,8 +597,8 @@ func acceptAndroidConnections(server *AndroidCaptureServer, emitEvent EventEmitF
 
 		androidServersMutex.Lock()
 		existing, ok := androidCaptureServers[sessionKey]
-		if !ok || !existing.IsRunning {
-			// Session was stopped between Accept() and now — discard this connection
+		if !ok || existing != server || !existing.IsRunning || existing.Server != listener {
+			// Session was stopped or the listener was replaced after Accept() — discard this connection
 			androidServersMutex.Unlock()
 			log.Printf("[AndroidCapture] Discarding connection from %s (session stopped)", conn.RemoteAddr().String())
 			conn.Close()
@@ -919,12 +1029,16 @@ func cleanupAndroidCaptureServerLocked(sessionKey string, server *AndroidCapture
 	if server.Server != nil {
 		server.Server.Close()
 	}
+	if server.DartSession != nil {
+		server.DartSession.stop()
+		server.DartSession = nil
+	}
 	if server.WebViewSession != nil {
 		server.WebViewSession.Stop()
 		server.WebViewSession = nil
 	}
 
-	if removeForwards {
+	if removeForwards && server.Server != nil {
 		agentPort := server.LocalPort
 		jdwpPort := server.LocalPort + 1
 		if err := RemovePortForward(server.DeviceID, jdwpPort); err != nil {

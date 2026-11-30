@@ -75,6 +75,7 @@ type AndroidCaptureServer struct {
 	Clients           map[string]*ClientSession
 	MockConfig        MockConfigProviderFunc
 	WebViewSession    *WebViewCDPSession
+	DartSession       *dartCaptureSession
 	CaptureRunID      string
 	NextConnectionSeq int64
 	PendingPID        int

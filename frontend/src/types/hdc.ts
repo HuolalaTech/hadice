@@ -568,7 +568,8 @@ export interface HttpExtra {
   uid: string
   reqTime: number
   respTime: number
-  captureSource?: 'OkHTTP' | 'Cronet' | 'GNet' | 'WebView'
+  captureSource?: 'OkHTTP' | 'Cronet' | 'GNet' | 'WebView' | 'Dart'
+  networkError?: string
   mocked?: boolean
   mockRuleId?: string
   mockRuleName?: string

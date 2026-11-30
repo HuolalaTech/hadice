@@ -347,6 +347,14 @@ export const networkCaptureAPI = {
     })
   },
 
+  onDartConnectionFailed: (callback: (deviceId: string, packageName: string, pid: number) => void): (() => void) => {
+    return EventsOn('androidCapture:dartConnectionFailed', (data: { deviceId: string; packageName: string; pid: number }) => {
+      if (data?.deviceId && data.packageName) {
+        callback(data.deviceId, data.packageName, data.pid)
+      }
+    })
+  },
+
   onAndroidProcessExited: (callback: (data: { deviceId: string; packageName: string; processName: string; oldPid: number }) => void): (() => void) => {
     return EventsOn('androidCapture:processExited', (data: any) => {
       callback({

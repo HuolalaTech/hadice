@@ -991,6 +991,12 @@ export function NetworkRequestDetail({
                   <span className="font-mono">{request.statusCode}</span>
                 </div>
               )}
+              {request.extra?.networkError && (
+                <div className="flex gap-2 items-baseline">
+                  <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Error:</span>
+                  <span className="min-w-0 break-all font-mono text-xs">{request.extra.networkError}</span>
+                </div>
+              )}
               <div className="flex gap-2 items-baseline">
                 <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Time:</span>
                 <span className="font-mono text-xs">{formatTimestamp(request.timestamp)}</span>

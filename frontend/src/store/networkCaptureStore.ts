@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { toast } from 'sonner'
 import type { NetworkRequest, PortForwardStatus, CaptureStatus, ClientHeartbeatInfo } from '@/types/hdc'
 import { networkCaptureAPI } from '@/lib/hdc-api/network-capture'
 import { capturePostHogException } from '@/lib/posthog'
@@ -81,6 +82,7 @@ interface DeviceCaptureState {
     closed?: () => void
     boundaryMarker?: () => void
     clientConnected?: () => void
+    dartConnectionFailed?: () => void
   }
   /** 状态更新定时器 */
   statusInterval?: NodeJS.Timeout
@@ -183,13 +185,7 @@ interface NetworkCaptureState {
    */
   setEventListeners: (
     deviceId: string,
-    listeners: {
-      requestReceived?: () => void
-      error?: () => void
-      closed?: () => void
-      boundaryMarker?: () => void
-      clientConnected?: () => void
-    }
+    listeners: DeviceCaptureState['unsubscribeFunctions']
   ) => void
 
   /**
@@ -668,6 +664,7 @@ export const useNetworkCaptureStore = create<NetworkCaptureState>((set, get) => 
     if (state.unsubscribeFunctions.clientConnected) {
       state.unsubscribeFunctions.clientConnected()
     }
+    state.unsubscribeFunctions.dartConnectionFailed?.()
 
     const newStates = new Map(deviceStates)
     newStates.set(deviceId, {
@@ -773,12 +770,19 @@ export const useNetworkCaptureStore = create<NetworkCaptureState>((set, get) => 
       }
     })
 
+    const dartConnectionFailedUnsubscribe = networkCaptureAPI.onDartConnectionFailed((failedDeviceId, packageName, pid) => {
+      if (failedDeviceId === deviceId) {
+        toast.error('Flutter 抓包连接失败', { id: `android-dart-connection-${deviceId}-${packageName}-${pid}` })
+      }
+    })
+
     get().setEventListeners(deviceId, {
       requestReceived: requestUnsubscribe,
       error: errorUnsubscribe,
       closed: closedUnsubscribe,
       boundaryMarker: boundaryMarkerUnsubscribe,
-      clientConnected: clientConnectedUnsubscribe
+      clientConnected: clientConnectedUnsubscribe,
+      dartConnectionFailed: dartConnectionFailedUnsubscribe
     })
 
     // 清理旧的定时器（如果存在）

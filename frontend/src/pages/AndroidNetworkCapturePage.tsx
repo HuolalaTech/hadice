@@ -613,9 +613,9 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       }
     }
 
+    startCaptureListeners(deviceId)
     try {
       const restoringLoadedAgent = await startCapture()
-      startCaptureListeners(deviceId)
       lastCapturedAppRef.current = targetApp
       setCaptureStatus({
         isCapturing: true,
@@ -646,7 +646,6 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
           await networkCaptureAPI.StopAllAndroidCaptures(deviceId)
           await new Promise(resolve => setTimeout(resolve, 500))
           const restoringLoadedAgent = await startCapture()
-          startCaptureListeners(deviceId)
           lastCapturedAppRef.current = targetApp
           setCaptureStatus({
             isCapturing: true,

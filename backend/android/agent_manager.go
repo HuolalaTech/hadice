@@ -393,7 +393,7 @@ func SetupReversePortForward(deviceID, remote, local string) error {
 
 func VerifyReversePortForward(deviceID string, port int) bool {
 	args := []string{"-s", deviceID, "reverse", "--list"}
-	result, err := adb.ExecuteAdb(args)
+	result, err := adb.ExecuteAdbWithTimeout(args, 2*time.Second)
 	if err != nil || !result.Success {
 		log.Printf("[AndroidAgent] Failed to list reverse forwards: %v", err)
 		return false
@@ -404,22 +404,24 @@ func VerifyReversePortForward(deviceID string, port int) bool {
 }
 
 func SetupReversePortForwardWithVerify(deviceID string, port int) error {
-	remote := fmt.Sprintf("tcp:%d", port)
-	local := fmt.Sprintf("tcp:%d", port)
-
-	if err := SetupReversePortForward(deviceID, remote, local); err != nil {
+	address := fmt.Sprintf("tcp:%d", port)
+	if err := SetupReversePortForward(deviceID, address, address); err != nil {
 		return err
 	}
+	return waitForReversePortForward(deviceID, port, nil)
+}
 
-	for i := 0; i < 10; i++ {
+func waitForReversePortForward(deviceID string, port int, stopped <-chan struct{}) error {
+	for range 10 {
 		if VerifyReversePortForward(deviceID, port) {
-			log.Printf("[AndroidAgent] Reverse port forward verified: tcp:%d", port)
 			return nil
 		}
-		log.Printf("[AndroidAgent] Waiting for reverse port forward to be ready... (attempt %d)", i+1)
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-stopped:
+			return fmt.Errorf("capture session stopped")
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-
 	return fmt.Errorf("reverse port forward verification failed for tcp:%d", port)
 }
 
