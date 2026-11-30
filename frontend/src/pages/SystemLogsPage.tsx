@@ -168,23 +168,15 @@ export function SystemLogsPage(): React.JSX.Element {
   }, [selectedDevice?.platform])
 
   // ── Filter state (managed by page) ─────────────────────────────────────────
-  const [levelFilter, setLevelFilter] = useState<string[]>(['W'])
-  const [tagFilter, setTagFilter] = useState('')
+  const levelFilter = useLogViewStore((s) => s.levelFilter)
+  const tagFilter = useLogViewStore((s) => s.tagFilter)
   const [selectedApps, setSelectedApps] = useState<Array<{ packageName: string; appName: string; pid?: number }>>([])
-  const [keywordFilter, setKeywordFilter] = useState('')
-  const [useRegex, setUseRegex] = useState(false)
+  const keywordFilter = useLogViewStore((s) => s.keywordFilter)
+  const useRegex = useLogViewStore((s) => s.useRegex)
   const [androidApps, setAndroidApps] = useState<Array<{ packageName: string; appName: string; pid?: number }>>([])
+  const setFilters = useLogViewStore((s) => s.setFilters)
   const setAppsForDevice = useLogSelectedAppsStore((s) => s.setForDevice)
   const getAppsForDevice = useLogSelectedAppsStore((s) => s.getForDevice)
-  const [appsStoreReady, setAppsStoreReady] = useState(() =>
-    useLogSelectedAppsStore.persist.hasHydrated()
-  )
-  useEffect(() => {
-    setAppsStoreReady(useLogSelectedAppsStore.persist.hasHydrated())
-    return useLogSelectedAppsStore.persist.onFinishHydration(() => {
-      setAppsStoreReady(true)
-    })
-  }, [])
 
   // ── Terminal refs ──────────────────────────────────────────────────────────
   const terminalRef = useRef<HTMLDivElement>(null)
@@ -318,41 +310,24 @@ export function SystemLogsPage(): React.JSX.Element {
     }
   }, [])
 
-  // 恢复写入后跳过下一次 persist，避免用水合前的 [] 盖掉 localStorage
-  const skipNextAppsPersistRef = useRef(false)
-
-  // 切设备 / persist 水合完成：恢复该设备上次选中的应用（按 connectKey，不串台）
+  // 切设备时恢复当前会话中该设备的应用选择。
   useEffect(() => {
-    if (!appsStoreReady) return
     const key = selectedDevice?.connectKey
     if (!key) {
       setSelectedApps([])
       return
     }
     const catalog = platform === 'android' ? androidApps : appsArray
-    skipNextAppsPersistRef.current = true
     setSelectedApps(hydrateLogApps(getAppsForDevice(key), catalog))
     // catalog 到达后由下面 refresh 补 PID；此处故意不依赖 catalog
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appsStoreReady, selectedDevice?.connectKey])
+  }, [selectedDevice?.connectKey])
 
   // 应用列表异步到达 / PID 变化：刷新已选应用的 pid（不改选择集）
   useEffect(() => {
     const catalog = platform === 'android' ? androidApps : appsArray
     setSelectedApps((prev) => refreshLogAppsPids(prev, catalog))
   }, [platform, androidApps, appsArray])
-
-  // 记住选择（切面板 / 重启 Hadice 后仍在）；水合前不写，避免空数组覆盖 localStorage
-  useEffect(() => {
-    if (!appsStoreReady) return
-    const key = selectedDevice?.connectKey
-    if (!key) return
-    if (skipNextAppsPersistRef.current) {
-      skipNextAppsPersistRef.current = false
-      return
-    }
-    setAppsForDevice(key, selectedApps)
-  }, [appsStoreReady, selectedApps, selectedDevice?.connectKey, setAppsForDevice])
 
   // 设备变化必须重启流（含独立窗迟到的 device 继承）；勿因 isStreaming 短路
   useEffect(() => {
@@ -526,7 +501,7 @@ export function SystemLogsPage(): React.JSX.Element {
             <div className="flex-1 min-w-0">
               <LogLevelMultiSelect
                 selectedLevels={levelFilter}
-                onSelectedLevelsChange={setLevelFilter}
+                onSelectedLevelsChange={(levels) => setFilters({ levelFilter: levels })}
                 platform={platform}
               />
             </div>
@@ -537,7 +512,7 @@ export function SystemLogsPage(): React.JSX.Element {
             <Input
               placeholder="tag1,tag2"
               value={tagFilter}
-              onChange={(e) => setTagFilter(e.target.value)}
+              onChange={(e) => setFilters({ tagFilter: e.target.value })}
               className="flex-1 min-w-0"
             />
           </div>
@@ -547,7 +522,12 @@ export function SystemLogsPage(): React.JSX.Element {
             <div className="flex-1 min-w-0">
               <AppMultiSelect
                 selectedPackageNames={selectedApps.map((app) => app.packageName)}
-                onSelectedAppsChange={setSelectedApps}
+                onSelectedAppsChange={(apps) => {
+                  setSelectedApps(apps)
+                  if (selectedDevice?.connectKey) {
+                    setAppsForDevice(selectedDevice.connectKey, apps)
+                  }
+                }}
                 maxCount={5}
                 placeholder="选择应用..."
                 apps={displayApps}
@@ -561,7 +541,7 @@ export function SystemLogsPage(): React.JSX.Element {
               <Input
                 placeholder="搜索关键字..."
                 value={keywordFilter}
-                onChange={(e) => setKeywordFilter(e.target.value)}
+                onChange={(e) => setFilters({ keywordFilter: e.target.value })}
                 className="flex-1 min-w-0 pr-20"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
@@ -569,7 +549,7 @@ export function SystemLogsPage(): React.JSX.Element {
                   <Checkbox
                     id="useRegex"
                     checked={useRegex}
-                    onCheckedChange={(checked) => setUseRegex(checked === true)}
+                    onCheckedChange={(checked) => setFilters({ useRegex: checked === true })}
                   />
                   <label
                     htmlFor="useRegex"

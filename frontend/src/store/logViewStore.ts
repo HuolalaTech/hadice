@@ -16,6 +16,12 @@ interface LogViewState {
   setViewMode: (mode: ViewMode) => void
   toggleViewMode: () => void
 
+  levelFilter: string[]
+  tagFilter: string
+  keywordFilter: string
+  useRegex: boolean
+  setFilters: (filters: Partial<Pick<LogViewState, 'levelFilter' | 'tagFilter' | 'keywordFilter' | 'useRegex'>>) => void
+
   hilogSuppressionRules: SuppressionRule[]
   logcatSuppressionRules: SuppressionRule[]
   addSuppressionRule: (platform: 'harmonyos' | 'android', rule: SuppressionRule) => void
@@ -31,7 +37,7 @@ interface LogViewState {
 /**
  * 日志视图 Store
  * 管理日志显示模式、过滤规则和噪声抑制配置
- * 使用 localStorage 持久化用户偏好
+ * 显示偏好存入 localStorage，筛选条件和屏蔽规则保存在内存中
  */
 export const useLogViewStore = create<LogViewState>()(
   persist(
@@ -40,6 +46,12 @@ export const useLogViewStore = create<LogViewState>()(
       setViewMode: (mode) => set({ viewMode: mode }),
       toggleViewMode: () =>
         set((s) => ({ viewMode: s.viewMode === 'terminal' ? 'list' : 'terminal' })),
+
+      levelFilter: ['W'],
+      tagFilter: '',
+      keywordFilter: '',
+      useRegex: false,
+      setFilters: (filters) => set(filters),
 
       hilogSuppressionRules: [],
       logcatSuppressionRules: [],
@@ -85,10 +97,17 @@ export const useLogViewStore = create<LogViewState>()(
     }),
     {
       name: 'hadice-log-view',
+      version: 1,
+      migrate: (persisted) => {
+        const preferences = persisted as Pick<LogViewState, 'viewMode' | 'dedupEnabled' | 'aggregationEnabled'>
+        return {
+          viewMode: preferences.viewMode ?? 'terminal',
+          dedupEnabled: preferences.dedupEnabled ?? false,
+          aggregationEnabled: preferences.aggregationEnabled ?? false,
+        }
+      },
       partialize: (state) => ({
         viewMode: state.viewMode,
-        hilogSuppressionRules: state.hilogSuppressionRules,
-        logcatSuppressionRules: state.logcatSuppressionRules,
         dedupEnabled: state.dedupEnabled,
         aggregationEnabled: state.aggregationEnabled,
       }),
