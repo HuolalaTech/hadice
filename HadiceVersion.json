@@ -1,6 +1,6 @@
 {
-  "version": "2.3.12",
-  "releaseDate": "2026-11-5",
+  "version": "2.3.13",
+  "releaseDate": "2026-11-30",
   "downloadUrl": "https://huolalatech.github.io/hadice/download.html",
-  "releaseNotes": "网页看看访问历史可配置与持久化；打包统一烤入 .env.ci；PostHog 版本/菜单与埋点·便捷工具业务上报\n"
+  "releaseNotes": "Android 抓包支持 Flutter dart:io 和 Gnet 请求体；Android 投屏升级 scrcpy 至 5.0.1，改进最大化与折叠屏显示；系统日志记住设备选择及列表／终端选项；修复应用管理切换应用类型时列表未及时刷新的问题（#42）。\n"
 }
