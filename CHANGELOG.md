@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [2.3.13] - 2026-11-30
+
+- Android 抓包支持 Flutter `dart:io`，并支持读取和展示 Gnet 请求体
+- Android 投屏升级 scrcpy 至 5.0.1，改进最大化和折叠屏显示
+- 系统日志记住设备选择和列表／终端选项
+- 修复应用管理切换应用类型时列表未及时刷新的问题（#42）
+
+[2.3.13]: https://github.com/HuolalaTech/hadice/releases/tag/v2.3.13
+
 ## [2.3.12] - 2026-11-05
 
 ### 新增
