@@ -2,12 +2,12 @@ import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useAppCacheStore } from '@/store/appCacheStore'
 import { isHdcAvailable } from '@/lib/hdc'
-import type { AppInfo, AppStats, AppFilterType } from '@/types/hdc'
+import type { AppInfo, AppStats } from '@/types/hdc'
 
 let globalFetchPromise: Promise<void> | null = null
 let globalUnsubscribe: (() => void) | null = null
 
-export function useAppList(filter: AppFilterType) {
+export function useAppList() {
   const { selectedDevice } = useDeviceStore()
   const { updateApps, appsArray, isDiskCacheLoaded, loadFromDiskCache } = useAppCacheStore()
 
@@ -22,7 +22,6 @@ export function useAppList(filter: AppFilterType) {
   const [failedIcons, setFailedIcons] = useState<Set<string>>(new Set())
 
   const isMountedRef = useRef(true)
-  const hasInitRef = useRef(false)
 
   const handleImageError = useCallback((packageName: string) => {
     setFailedIcons((prev) => {
@@ -113,7 +112,7 @@ export function useAppList(filter: AppFilterType) {
           }
         })
 
-        await window.hdc.getAppList(selectedDevice.connectKey, filter, true, true, selectedDevice.platform)
+        await window.hdc.getAppList(selectedDevice.connectKey, 'all', true, true, selectedDevice.platform)
       } catch (error) {
         console.error('[useAppList] Failed to fetch app list:', error)
         setIsLoading(false)
@@ -123,14 +122,12 @@ export function useAppList(filter: AppFilterType) {
     })()
 
     return globalFetchPromise
-  }, [selectedDevice?.connectKey, selectedDevice?.platform, filter, updateApps])
+  }, [selectedDevice?.connectKey, selectedDevice?.platform, updateApps])
 
   useEffect(() => {
     isMountedRef.current = true
-    hasInitRef.current = false
     return () => {
       isMountedRef.current = false
-      hasInitRef.current = false
       if (globalUnsubscribe) {
         globalUnsubscribe()
         globalUnsubscribe = null
@@ -143,11 +140,6 @@ export function useAppList(filter: AppFilterType) {
     if (!selectedDevice) {
       return
     }
-
-    if (hasInitRef.current) {
-      return
-    }
-    hasInitRef.current = true
 
     let isCancelled = false
 
@@ -192,12 +184,6 @@ export function useAppList(filter: AppFilterType) {
       isCancelled = true
     }
   }, [selectedDevice?.connectKey])
-
-  useEffect(() => {
-    setApps([])
-    setStats({ total: 0, system: 0, thirdParty: 0, running: 0 })
-    hasInitRef.current = false
-  }, [filter])
 
   const computedStats = useMemo(() => {
     return {

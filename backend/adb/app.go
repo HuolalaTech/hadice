@@ -223,6 +223,17 @@ func GetAppList(connectKey string, filter string) (*AppListResult, error) {
 		return defaultResult, nil
 	}
 
+	var systemPackages map[string]bool
+	if filter == "all" || filter == "" {
+		systemResult, err := ExecuteAdb([]string{"-s", connectKey, "shell", "pm", "list", "packages", "-s"})
+		if err == nil && systemResult != nil && systemResult.Success {
+			systemPackages = make(map[string]bool)
+			for _, packageName := range parsePackageList(systemResult.Output) {
+				systemPackages[packageName] = true
+			}
+		}
+	}
+
 	lines := strings.Split(result.Output, "\n")
 	apps := []AppInfo{}
 
@@ -243,7 +254,11 @@ func GetAppList(connectKey string, filter string) (*AppListResult, error) {
 
 		isSystemApp := filter == "system"
 		if filter == "all" || filter == "" {
-			isSystemApp = isSystemPackage(packageName)
+			if systemPackages != nil {
+				isSystemApp = systemPackages[packageName]
+			} else {
+				isSystemApp = isSystemPackage(packageName)
+			}
 		}
 
 		apps = append(apps, AppInfo{

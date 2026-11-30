@@ -50,7 +50,7 @@ export function AppManagerPage(): React.JSX.Element {
   const [detailApp, setDetailApp] = useState<AppInfo | null>(null)
 
   // 使用自定义 hooks
-  const { apps, stats, isLoading, failedIcons, fetchAppList, handleImageError } = useAppList(filter)
+  const { apps, stats, isLoading, failedIcons, fetchAppList, handleImageError } = useAppList()
   const { isActioning, startApp, stopApp, executeAction, exportApp } = useAppActions(async () => {
     await fetchAppList()
   })
@@ -305,7 +305,7 @@ export function AppManagerPage(): React.JSX.Element {
       {/* 底部信息 */}
       <div className="mt-2 text-xs text-muted-foreground flex items-center gap-4 flex-shrink-0">
         <span className="font-mono">
-          显示 {apps.length} 应用
+          显示 {filter === 'all' ? stats.total : filter === 'stopped' ? stats.total - stats.running : stats[filter]} 应用
         </span>
         {searchTerm && (
           <span>
