@@ -33,11 +33,12 @@ export function AIAutomationPage(): React.JSX.Element {
     isStreamingLoading,
     streamError,
     displaySize,
+    isH264,
     imgRef,
     canvasRef,
     handleStartStreaming,
     handleStopStreaming
-  } = useScreenMirror(selectedDevice, '0.7')
+  } = useScreenMirror(selectedDevice, '0.8')
 
   // 截图相关
   const { isCapturing, handleCapture, loadHistory, setCurrentScreenshotFromExternal } = useScreenshot(
@@ -62,8 +63,8 @@ export function AIAutomationPage(): React.JSX.Element {
   // HarmonyOS：需要设备实际分辨率
   const isAndroid = selectedDevice?.platform === 'android'
   const convertToDeviceCoordinates = useMemo(
-    () => createCoordinateConverter(isAndroid ? canvasRef : imgRef, isAndroid ? null : displaySize),
-    [isAndroid, canvasRef, imgRef, displaySize]
+    () => createCoordinateConverter(isAndroid || isH264 ? canvasRef : imgRef, isAndroid ? null : displaySize),
+    [isAndroid, isH264, canvasRef, imgRef, displaySize]
   )
 
   // 触摸事件处理
@@ -201,6 +202,7 @@ export function AIAutomationPage(): React.JSX.Element {
             imgRef={imgRef}
             canvasRef={canvasRef}
             isAndroid={isAndroid}
+            isH264={isH264}
             onImageClick={handleImageClick}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}

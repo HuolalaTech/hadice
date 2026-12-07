@@ -113,14 +113,14 @@ License:    Apache License, Version 2.0 (as indicated by embedded notice)
 
 
 -------------------------------------------------------------------------------
-7. UiTest Agent (uitest_agent)
+7. UiTest Agent & Screen Mirroring Extensions (uitest_agent / libscrcpy_server)
 -------------------------------------------------------------------------------
 
-Component:  uitest_agent
-Version:    v1.2.1 (filename)
-Paths:      uitest/uitest_agent_v1.2.1.so
-Source:     OpenHarmony / Huawei Hypium / UiTest device-side agent
-            (OHOS::uitest namespaces as present in the binary)
+Component:  uitest_agent, libscrcpy_server
+Paths:      uitest/uitest_agent_v*.so
+            screen-mirror/libscrcpy_server*.z.so
+Source:     OpenHarmony / Huawei Hypium / DevEco Testing device-side extensions
+            (OHOS::uitest and hosscrcpy namespaces as present in the binaries)
 Copyright:  Copyright (c) Huawei Device Co., Ltd. / OpenHarmony contributors
 License:    Distributed with OpenHarmony / DevEco testing tooling.
             See the license texts shipped with the corresponding SDK /

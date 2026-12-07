@@ -1929,6 +1929,15 @@ export function RemovePortForward(localPort, devicePort) {
 }
 
 /**
+ * RequestScreenMirrorIDR 允许前端在需要时主动请求设备发送 H.264 关键帧。
+ * @param {string} deviceSn
+ * @returns {$CancellablePromise<boolean>}
+ */
+export function RequestScreenMirrorIDR(deviceSn) {
+    return $Call.ByID(1628655791, deviceSn);
+}
+
+/**
  * ResizeShell adjusts the shell's terminal dimensions.
  * @param {string} shellId
  * @param {number} cols
@@ -2273,6 +2282,14 @@ export function StartTrackLogServer(deviceId, port) {
  */
 export function StopAllAndroidCaptures(deviceId) {
     return $Call.ByID(2515818177, deviceId);
+}
+
+/**
+ * StopAllHarmonyScreenMirrors 在应用退出时统一清理所有 HarmonyOS 投屏会话与设备端进程。
+ * @returns {$CancellablePromise<void>}
+ */
+export function StopAllHarmonyScreenMirrors() {
+    return $Call.ByID(1687926409);
 }
 
 /**

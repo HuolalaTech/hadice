@@ -174,6 +174,91 @@ func AnnexBToAVCC(data []byte) ([]byte, bool) {
 	return result, isKeyframe
 }
 
+// BuildAVCCFromNALUnits builds an AVCC access unit from pre-parsed NAL units,
+// excluding parameter-set NALs (SPS=7, PPS=8) and AUD (9) that belong in
+// AVCDecoderConfigurationRecord. Returns (avccBytes, isKeyframe, hasVCL).
+func BuildAVCCFromNALUnits(nalUnits [][]byte) ([]byte, bool, bool) {
+	if len(nalUnits) == 0 {
+		return nil, false, false
+	}
+
+	isKeyframe := false
+	hasVCL := false
+	totalSize := 0
+	filtered := make([][]byte, 0, len(nalUnits))
+	for _, nalu := range nalUnits {
+		if len(nalu) == 0 {
+			continue
+		}
+		nalType := nalu[0] & 0x1F
+		if nalType == 7 || nalType == 8 || nalType == 9 {
+			continue
+		}
+		if nalType >= 1 && nalType <= 5 {
+			hasVCL = true
+		}
+		if nalUnitIndicatesKeyframe(nalu) {
+			isKeyframe = true
+		}
+		filtered = append(filtered, nalu)
+		totalSize += 4 + len(nalu)
+	}
+	if !hasVCL || totalSize == 0 {
+		return nil, false, false
+	}
+
+	result := make([]byte, totalSize)
+	offset := 0
+	for _, nalu := range filtered {
+		binary.BigEndian.PutUint32(result[offset:offset+4], uint32(len(nalu)))
+		copy(result[offset+4:], nalu)
+		offset += 4 + len(nalu)
+	}
+	return result, isKeyframe, true
+}
+
+// BuildAVCDecoderConfigRecordFromSPSPPS builds an AVCDecoderConfigurationRecord
+// directly from raw SPS and PPS NAL units (without Annex-B start codes).
+func BuildAVCDecoderConfigRecordFromSPSPPS(sps, pps []byte) ([]byte, error) {
+	if len(sps) < 4 {
+		return nil, fmt.Errorf("SPS too short: %d bytes", len(sps))
+	}
+	if len(pps) == 0 {
+		return nil, fmt.Errorf("PPS is empty")
+	}
+
+	recordLen := 6 + 2 + len(sps) + 1 + 2 + len(pps)
+	record := make([]byte, recordLen)
+
+	record[0] = 1
+	record[1] = sps[1]
+	record[2] = sps[2]
+	record[3] = sps[3]
+	record[4] = 0xFF
+	record[5] = 0xE1
+	binary.BigEndian.PutUint16(record[6:8], uint16(len(sps)))
+	copy(record[8:], sps)
+
+	off := 8 + len(sps)
+	record[off] = 1
+	binary.BigEndian.PutUint16(record[off+1:off+3], uint16(len(pps)))
+	copy(record[off+3:], pps)
+
+	return record, nil
+}
+
+// ParseH264DimensionsFromSPS reads the coded frame dimensions from a raw SPS
+// NAL unit (without Annex-B start code).
+func ParseH264DimensionsFromSPS(sps []byte) (uint32, uint32, bool) {
+	if len(sps) <= 1 || sps[0]&0x1F != 7 {
+		return 0, 0, false
+	}
+	buf := make([]byte, 4+len(sps))
+	buf[3] = 1
+	copy(buf[4:], sps)
+	return ParseH264Dimensions(buf)
+}
+
 // BuildAVCDecoderConfigRecord builds an AVCDecoderConfigurationRecord from
 // an Annex B config packet containing SPS and PPS NAL units.
 // The record is suitable for use as the "description" field in WebCodecs VideoDecoderConfig.

@@ -16,18 +16,20 @@ const gestureRPCModule = "com.ohos.devicetest.hypiumApiHelper"
 // GestureChannel 是独立于 Device.rpcSock 的持久触摸通道。
 // 一个通道只处理一个顺序请求，保证 Down -> Move -> Up 不会被其他 RPC 插入。
 type GestureChannel struct {
-	device    *Device
-	localPort int
-	remote    string
-	conn      net.Conn
-	mu        sync.Mutex
-	active    bool
-	lastX     int
-	lastY     int
-	closed    bool
+	device        *Device
+	localPort     int
+	remote        string
+	ownsForward   bool
+	conn          net.Conn
+	mu            sync.Mutex
+	active        bool
+	lastX         int
+	lastY         int
+	closed        bool
 }
 
 // NewGestureChannel 创建并连接独立的 Gestures Socket。
+// 优先复用 Device 已建立的 uitest 端口转发（单个 fport 支持多条并发 TCP 连接），减少一次 hdc fport 往返。
 func NewGestureChannel(device *Device) (*GestureChannel, error) {
 	if device == nil {
 		return nil, fmt.Errorf("device is nil")
@@ -40,17 +42,31 @@ func NewGestureChannel(device *Device) (*GestureChannel, error) {
 	if !device.isNewUiTest {
 		remote = fmt.Sprintf("tcp:%d", UITEST_SERVER_PORT)
 	}
-	port, err := device.getFreePort()
-	if err != nil {
-		return nil, fmt.Errorf("获取触摸通道端口失败: %w", err)
-	}
-	if err := device.createForward(fmt.Sprintf("tcp:%d", port), remote); err != nil {
-		return nil, fmt.Errorf("创建触摸通道转发失败: %w", err)
+
+	port := device.RpcPort()
+	ownsForward := false
+	if port == 0 {
+		var err error
+		port, err = device.getFreePort()
+		if err != nil {
+			return nil, fmt.Errorf("获取触摸通道端口失败: %w", err)
+		}
+		if err := device.createForward(fmt.Sprintf("tcp:%d", port), remote); err != nil {
+			return nil, fmt.Errorf("创建触摸通道转发失败: %w", err)
+		}
+		ownsForward = true
 	}
 
-	channel := &GestureChannel{device: device, localPort: port, remote: remote}
+	channel := &GestureChannel{
+		device:      device,
+		localPort:   port,
+		remote:      remote,
+		ownsForward: ownsForward,
+	}
 	if err := channel.connectLocked(); err != nil {
-		_ = device.removeForward(fmt.Sprintf("tcp:%d", port), remote)
+		if ownsForward {
+			_ = device.removeForward(fmt.Sprintf("tcp:%d", port), remote)
+		}
 		return nil, err
 	}
 	return channel, nil
@@ -193,7 +209,7 @@ func (g *GestureChannel) Close() error {
 		_ = g.conn.Close()
 		g.conn = nil
 	}
-	if g.device != nil {
+	if g.ownsForward && g.device != nil {
 		return g.device.removeForward(fmt.Sprintf("tcp:%d", g.localPort), g.remote)
 	}
 	return nil

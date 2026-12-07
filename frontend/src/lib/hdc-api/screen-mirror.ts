@@ -13,13 +13,30 @@ export const screenMirrorAPI = {
   start: async (
     connectKey: string,
     scale: number = 0.75,
-  ): Promise<{ success: boolean; error?: string; transport?: string }> => {
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    transport?: string;
+    wsUrl?: string;
+    videoScale?: number;
+    displaySize?: DisplaySize;
+  }> => {
     try {
       const result = await App.StartScreenMirror(connectKey, scale);
+      const rawDisplaySize = result.displaySize as
+        | { width?: number; height?: number; Width?: number; Height?: number }
+        | undefined;
+      const dsWidth = Number(rawDisplaySize?.width ?? rawDisplaySize?.Width ?? 0);
+      const dsHeight = Number(rawDisplaySize?.height ?? rawDisplaySize?.Height ?? 0);
       return {
         success: result.success === true,
         error: result.error,
         transport: result.transport,
+        wsUrl: typeof result.wsUrl === "string" ? result.wsUrl : undefined,
+        videoScale:
+          result.videoScale !== undefined ? Number(result.videoScale) || 1 : undefined,
+        displaySize:
+          dsWidth > 0 && dsHeight > 0 ? { width: dsWidth, height: dsHeight } : undefined,
       };
     } catch (error) {
       console.error("[HDC API] screenMirror.start failed:", error);
@@ -291,7 +308,16 @@ export const screenMirrorAPI = {
   },
 
   onCodec: (
-    callback: (deviceSn: string, codecInfo: { codecId: number; width: number; height: number; transport?: string }) => void,
+    callback: (
+      deviceSn: string,
+      codecInfo: {
+        codecId: number;
+        width: number;
+        height: number;
+        transport?: string;
+        videoScale?: number;
+      },
+    ) => void,
   ): (() => void) => {
     return EventsOn("screenMirror:codec", (eventData: any) => {
       const sn =
@@ -306,7 +332,10 @@ export const screenMirrorAPI = {
         eventData?.height ?? eventData?.Height ?? 0,
       );
       const transport = eventData?.transport ?? eventData?.Transport;
-      callback(sn, { codecId, width, height, transport });
+      const videoScaleRaw = eventData?.videoScale ?? eventData?.VideoScale;
+      const videoScale =
+        videoScaleRaw !== undefined ? Number(videoScaleRaw) || 1 : undefined;
+      callback(sn, { codecId, width, height, transport, videoScale });
     });
   },
 

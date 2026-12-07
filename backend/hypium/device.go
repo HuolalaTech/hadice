@@ -30,16 +30,17 @@ const (
 
 // Device hypium 设备连接
 type Device struct {
-	deviceSn    string
-	hdcHost     string
-	hdcPort     int
-	rpcPort     int
-	rpcSock     net.Conn
-	rpcTimeout  time.Duration
-	isNewUiTest bool
-	fportList   []int
-	initFlag    bool
-	mu          sync.Mutex
+	deviceSn      string
+	hdcHost       string
+	hdcPort       int
+	rpcPort       int
+	rpcSock       net.Conn
+	rpcTimeout    time.Duration
+	uitestVersion string
+	isNewUiTest   bool
+	fportList     []int
+	initFlag      bool
+	mu            sync.Mutex
 }
 
 // NewDevice 创建新的设备连接
@@ -51,6 +52,32 @@ func NewDevice(deviceSn string) *Device {
 		rpcTimeout: RPC_TIMEOUT,
 		fportList:  make([]int, 0),
 	}
+}
+
+// SetUiTestVersion 允许调用方注入已探测的 uitest 版本，避免重复执行 hdc shell。
+func (d *Device) SetUiTestVersion(version string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	v := strings.TrimSpace(version)
+	if v == "" {
+		return
+	}
+	d.uitestVersion = v
+	d.isNewUiTest = compareVersion(v, "6.0.2.1") > 0
+}
+
+// UiTestVersion 返回已探测的 uitest 版本号。
+func (d *Device) UiTestVersion() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.uitestVersion
+}
+
+// RpcPort 返回已建立的 uitest 端口转发本地端口。
+func (d *Device) RpcPort() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.rpcPort
 }
 
 // InitDevice 初始化设备
@@ -66,41 +93,36 @@ func (d *Device) InitDevice() error {
 		return nil
 	}
 
-	// 1. 检查 uitest 版本
-	if err := d.initUiTestVersion(); err != nil {
-		return fmt.Errorf("初始化 uitest 版本失败: %v", err)
+	// 1. 检查 uitest 版本（若外部已探测则直接复用，省去一次 hdc shell）
+	if d.uitestVersion == "" {
+		if err := d.initUiTestVersion(); err != nil {
+			return fmt.Errorf("初始化 uitest 版本失败: %v", err)
+		}
 	}
 
-	// 2. 检查并推送 agent.so
+	// 2. 单次 shell 合并检查 agent.so 版本与 uitest 运行状态，减少多次 hdc 往返
 	agentPath := d.getAgentPath()
 	if agentPath == "" {
 		return fmt.Errorf("未找到 agent.so 文件")
 	}
 
-	needUpdate, err := d.needUpdateAgent(agentPath, AGENT_REMOTE_PATH)
-	if err != nil {
-		return fmt.Errorf("检查 agent.so 更新失败: %v", err)
-	}
+	remoteAgentLine, isRunning := d.probeAgentAndUiTestState()
+	needUpdate, forceRestart := shouldUpdateAgent(agentPath, remoteAgentLine)
 
 	if needUpdate {
-		if err := d.stopUiTest(); err != nil {
-			// 忽略停止失败的错误
-		}
-		// 先删除旧的 agent.so 文件，确保干净的推送状态
-		if err := d.removeFile(AGENT_REMOTE_PATH); err != nil {
-			// 忽略删除失败的错误（文件可能不存在）
-		}
-		if err := d.pushFile(agentPath, AGENT_REMOTE_PATH); err != nil {
-			return fmt.Errorf("推送 agent.so 失败: %v", err)
+		if forceRestart || !isRunning {
+			if isRunning {
+				_ = d.stopUiTest()
+				isRunning = false
+			}
+			_ = d.removeFile(AGENT_REMOTE_PATH)
+			if err := d.pushFile(agentPath, AGENT_REMOTE_PATH); err != nil {
+				return fmt.Errorf("推送 agent.so 失败: %v", err)
+			}
 		}
 	}
 
-	// 3. 启动 uitest 服务
-	isRunning, err := d.isUiTestRunning()
-	if err != nil {
-		return fmt.Errorf("检查 uitest 运行状态失败: %v", err)
-	}
-
+	// 3. 启动 uitest 服务（若未运行）
 	if !isRunning {
 		if err := d.startUiTest(); err != nil {
 			return fmt.Errorf("启动 uitest 失败: %v", err)
@@ -138,51 +160,95 @@ func (d *Device) initUiTestVersion() error {
 		return err
 	}
 
-	version := strings.TrimSpace(result.Output)
-	// 比较版本号，如果 >= 6.0.2.2 则是新版本
-	if compareVersion(version, "6.0.2.2") >= 0 {
-		d.isNewUiTest = true
-	}
+	version := extractUiTestVersion(result.Output)
+	d.uitestVersion = version
+	// 参考 DevEco Testing：> 6.0.2.1（即 >= 6.0.2.2）使用 unix socket 模式
+	d.isNewUiTest = compareVersion(version, "6.0.2.1") > 0
 
 	return nil
 }
 
-// needUpdateAgent 检查是否需要更新 agent.so
-func (d *Device) needUpdateAgent(localPath, remotePath string) (bool, error) {
-	// 检查设备上的文件是否存在
-	result, err := hdc.ExecuteHdc([]string{"-t", d.deviceSn, "shell", "ls", remotePath})
-	if err != nil || !result.Success {
-		// 文件不存在，需要更新
-		return true, nil
+// extractUiTestVersion 从 uitest --version 的可能多行输出中提取末尾版本号。
+func extractUiTestVersion(output string) string {
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// parseAgentVersion 从 agent.so 标识行中提取真实版本号。
+// 示例：UITEST_AGENT_LIBRARY@v0.0.0#1.2.5 -> 1.2.5（必须取 '#' 之后，否则会误匹配到 0.0.0）。
+func parseAgentVersion(output string) string {
+	trimmed := strings.TrimSpace(output)
+	if trimmed == "" {
+		return ""
+	}
+	if idx := strings.Index(trimmed, "#"); idx >= 0 {
+		trimmed = trimmed[idx+1:]
+	}
+	versionRegex := regexp.MustCompile(`\d+\.\d+\.\d+`)
+	return versionRegex.FindString(trimmed)
+}
+
+// shouldUpdateAgent 对比本地与设备端 agent.so 版本。
+// 返回 (needUpdate, forceRestart)：当 minor 段不兼容（如 1.1.x vs 1.2.x）时强制重启 uitest 更新。
+func shouldUpdateAgent(localPath, remoteOutput string) (bool, bool) {
+	if strings.TrimSpace(remoteOutput) == "" || strings.Contains(remoteOutput, "MISSING") {
+		return true, true
 	}
 
-	// 提取本地文件版本号
-	localName := filepath.Base(localPath)
-	versionRegex := regexp.MustCompile(`(\d+\.\d+\.\d+)`)
-	localMatch := versionRegex.FindStringSubmatch(localName)
-	if len(localMatch) < 2 {
-		return false, nil
-	}
-	localVersion := localMatch[1]
-
-	// 获取设备上的版本号
-	result, err = hdc.ExecuteHdc([]string{"-t", d.deviceSn, "shell", "cat", remotePath, "|", "grep", "-a", "UITEST_AGENT_LIBRARY"})
-	if err != nil || !result.Success {
-		return true, nil // 如果获取失败，默认更新
+	versionRegex := regexp.MustCompile(`\d+\.\d+\.\d+`)
+	localVersion := versionRegex.FindString(filepath.Base(localPath))
+	if localVersion == "" {
+		return false, false
 	}
 
-	remoteMatch := versionRegex.FindStringSubmatch(result.Output)
-	if len(remoteMatch) < 2 {
-		return true, nil // 如果无法解析版本号，默认更新
+	remoteVersion := parseAgentVersion(remoteOutput)
+	if remoteVersion == "" {
+		return true, true
 	}
-	remoteVersion := remoteMatch[1]
 
-	// 比较版本号
+	localParts := strings.Split(localVersion, ".")
+	remoteParts := strings.Split(remoteVersion, ".")
+	if len(localParts) >= 2 && len(remoteParts) >= 2 && localParts[1] != remoteParts[1] {
+		return true, true
+	}
+
 	if compareVersion(localVersion, remoteVersion) > 0 {
-		return true, nil
+		return true, false
 	}
+	return false, false
+}
 
-	return false, nil
+// probeAgentAndUiTestState 单次 shell 获取 agent.so 版本标识和 uitest 运行状态。
+func (d *Device) probeAgentAndUiTestState() (agentLine string, running bool) {
+	var checkRunCmd string
+	if d.isNewUiTest {
+		checkRunCmd = `grep -q uitest_socket /proc/net/unix 2>/dev/null && echo RUN:1 || echo RUN:0`
+	} else {
+		checkRunCmd = `ps -ef | grep "uitest start-daemon" | grep -v "extension-name" | grep -v grep >/dev/null 2>&1 && echo RUN:1 || echo RUN:0`
+	}
+	script := fmt.Sprintf(
+		`if [ -f %s ]; then echo "AGENT:$(cat %s | grep -a UITEST_AGENT_LIBRARY | head -n 1)"; else echo "AGENT:MISSING"; fi; %s`,
+		AGENT_REMOTE_PATH, AGENT_REMOTE_PATH, checkRunCmd,
+	)
+	result, err := hdc.ExecuteHdcWithTimeout([]string{"-t", d.deviceSn, "shell", script}, 8*time.Second)
+	if err != nil || result == nil {
+		return "", false
+	}
+	for _, line := range strings.Split(result.Output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "AGENT:") {
+			agentLine = strings.TrimPrefix(line, "AGENT:")
+		} else if line == "RUN:1" {
+			running = true
+		}
+	}
+	return agentLine, running
 }
 
 // getAgentPath 获取 agent.so 文件路径
@@ -198,12 +264,7 @@ func (d *Device) getAgentPath() string {
 
 	// 回退到开发环境的路径
 	cwd, _ := os.Getwd()
-	var platformDir string
-	if runtime.GOOS == "darwin" {
-		platformDir = fmt.Sprintf("darwin/%s", runtime.GOARCH)
-	} else {
-		platformDir = runtime.GOARCH
-	}
+	platformDir := filepath.Join(runtime.GOOS, runtime.GOARCH)
 	agentDir := filepath.Join(cwd, "assets", platformDir, "bin", "uitest")
 	if agentPath := d.findAgentInDir(agentDir); agentPath != "" {
 		return agentPath
@@ -212,67 +273,97 @@ func (d *Device) getAgentPath() string {
 	return ""
 }
 
-// findAgentInDir 在指定目录中查找 agent.so 文件
+// findAgentInDir 在指定目录中查找最合适的 agent.so 文件（按最高兼容版本选择）。
 func (d *Device) findAgentInDir(agentDir string) string {
-	// 查找 uitest_agent 开头的文件
 	entries, err := os.ReadDir(agentDir)
 	if err != nil {
 		return ""
 	}
 
-	versionRegex := regexp.MustCompile(`(\d+\.\d+\.\d+)`)
+	versionRegex := regexp.MustCompile(`\d+\.\d+\.\d+`)
+	bestPath := ""
+	bestVer := ""
+	fallbackPath := ""
+	fallbackVer := ""
+
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
-
 		name := entry.Name()
-		if strings.HasPrefix(name, "uitest_agent") {
-			// 检查版本号
-			match := versionRegex.FindStringSubmatch(name)
-			if len(match) >= 2 {
-				version := match[1]
-				// 如果是新版本 uitest，需要 >= 1.2.1
-				if d.isNewUiTest {
-					if compareVersion(version, "1.2.1") >= 0 {
-						return filepath.Join(agentDir, name)
-					}
-				} else {
-					return filepath.Join(agentDir, name)
-				}
+		if !strings.HasPrefix(name, "uitest_agent") {
+			continue
+		}
+		ver := versionRegex.FindString(name)
+		if ver == "" {
+			continue
+		}
+		fullPath := filepath.Join(agentDir, name)
+		if fallbackPath == "" || compareVersion(ver, fallbackVer) > 0 {
+			fallbackPath = fullPath
+			fallbackVer = ver
+		}
+		if d.isNewUiTest {
+			if compareVersion(ver, "1.2.0") >= 0 && (bestPath == "" || compareVersion(ver, bestVer) > 0) {
+				bestPath = fullPath
+				bestVer = ver
+			}
+		} else {
+			if compareVersion(ver, "1.2.0") < 0 && (bestPath == "" || compareVersion(ver, bestVer) > 0) {
+				bestPath = fullPath
+				bestVer = ver
 			}
 		}
 	}
 
-	return ""
+	if bestPath != "" {
+		return bestPath
+	}
+	return fallbackPath
 }
 
-// startUiTest 启动 uitest 服务
+// startUiTest 启动 uitest 服务（单次 shell 内高频轮询，避免固定 2 秒阻塞）。
 func (d *Device) startUiTest() error {
-	_, err := hdc.ExecuteHdc([]string{"-t", d.deviceSn, "shell", "/system/bin/uitest", "start-daemon", "singleness", "&"})
+	var readyCheck string
+	if d.isNewUiTest {
+		readyCheck = `grep -q uitest_socket /proc/net/unix 2>/dev/null`
+	} else {
+		readyCheck = `ps -ef | grep "uitest start-daemon" | grep -v "extension-name" | grep -v grep >/dev/null 2>&1`
+	}
+	script := fmt.Sprintf(
+		`/system/bin/uitest start-daemon singleness >/dev/null 2>&1 & i=0; while [ $i -lt 50 ]; do if %s; then echo READY; exit 0; fi; sleep 0.05; i=$((i+1)); done; echo TIMEOUT`,
+		readyCheck,
+	)
+	result, err := hdc.ExecuteHdcWithTimeout([]string{"-t", d.deviceSn, "shell", script}, 8*time.Second)
 	if err != nil {
 		return err
 	}
-
-	// 等待服务启动
-	time.Sleep(2 * time.Second)
-
-	// 检查是否启动成功
-	result, err := hdc.ExecuteHdc([]string{"-t", d.deviceSn, "shell", "ps", "-ef", "|", "grep", "uitest"})
-	if err != nil {
-		return err
-	}
-
-	if strings.Contains(result.Output, "uitest start-daemon singleness") {
+	if strings.Contains(result.Output, "READY") {
 		return nil
 	}
-
-	return fmt.Errorf("uitest 启动失败")
+	return fmt.Errorf("uitest 启动失败: %s", result.Output)
 }
 
-// stopUiTest 停止 uitest 服务
+// stopUiTest 仅停止主 uitest 进程（不误杀 --extension-name 投屏扩展进程）。
 func (d *Device) stopUiTest() error {
-	_, err := hdc.ExecuteHdc([]string{"-t", d.deviceSn, "shell", "killall", "-9", "uitest"})
+	result, err := hdc.ExecuteHdcWithTimeout([]string{"-t", d.deviceSn, "shell", "ps -ef"}, 5*time.Second)
+	if err != nil || result == nil {
+		return err
+	}
+	var pids []string
+	for _, line := range strings.Split(result.Output, "\n") {
+		if !strings.Contains(line, "uitest start-daemon singleness") || strings.Contains(line, "--extension-name") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) > 1 {
+			pids = append(pids, fields[1])
+		}
+	}
+	if len(pids) == 0 {
+		return nil
+	}
+	_, err = hdc.ExecuteHdcWithTimeout([]string{"-t", d.deviceSn, "shell", "kill -9 " + strings.Join(pids, " ")}, 5*time.Second)
 	return err
 }
 
@@ -536,9 +627,7 @@ func (d *Device) RestartUiTest() error {
 	}
 	d.fportList = make([]int, 0)
 
-	_, _ = hdc.ExecuteHdc([]string{"-t", d.deviceSn, "shell", "pkill", "-9", "uitest"})
-
-	time.Sleep(2 * time.Second)
+	_ = d.stopUiTest()
 
 	if err := d.startUiTest(); err != nil {
 		log.Printf("[Device] RestartUiTest: failed to start uitest: %v", err)

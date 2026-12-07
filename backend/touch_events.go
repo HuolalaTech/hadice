@@ -12,11 +12,13 @@ import (
 
 func harmonyGesture(deviceSn string) *hypium.GestureChannel {
 	screenMirrorMutex.RLock()
-	defer screenMirrorMutex.RUnlock()
 	session := screenMirrorSessions[deviceSn]
+	screenMirrorMutex.RUnlock()
 	if session == nil {
 		return nil
 	}
+	session.mu.Lock()
+	defer session.mu.Unlock()
 	return session.gesture
 }
 

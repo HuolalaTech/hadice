@@ -31,6 +31,8 @@ type ScreenMirrorSession struct {
 	DeviceID    string
 	IsStreaming bool
 	Transport   string
+	WSURL       string
+	VideoScale  int
 	DisplaySize DisplaySize
 	mu          sync.Mutex
 	stopChan    chan struct{}
@@ -137,186 +139,369 @@ func (a *App) readAndroidFrames(deviceSn string) {
 	log.Printf("[ScreenMirror] Frame reading stopped for device: %s", deviceSn)
 }
 
-// startHarmonyOSScreenMirror 启动 HarmonyOS 设备投屏（使用 hypium-driver）
+// startHarmonyOSScreenMirror 启动 HarmonyOS 设备投屏（优先 H.264 gRPC + 本地二进制 WebSocket，失败自动回退 JPEG）
 func (a *App) startHarmonyOSScreenMirror(deviceSn string, scale float64) (map[string]interface{}, error) {
-	log.Printf("[ScreenMirror] Starting HarmonyOS screen mirror with hypium-driver: %s", deviceSn)
+	tStart := time.Now()
+	log.Printf("[ScreenMirror] Starting HarmonyOS screen mirror: %s (quality=%.2f)", deviceSn, scale)
 
 	screenMirrorMutex.Lock()
 	defer screenMirrorMutex.Unlock()
 
 	// 检查是否已有会话
 	if session, ok := screenMirrorSessions[deviceSn]; ok {
-		log.Printf("[ScreenMirror] Found existing session for device: %s, IsStreaming: %v", deviceSn, session.IsStreaming)
-		if session.IsStreaming {
-			log.Printf("[ScreenMirror] Session is already streaming, returning success")
+		session.mu.Lock()
+		isStreaming := session.IsStreaming
+		transport := session.Transport
+		wsURL := session.WSURL
+		videoScale := session.VideoScale
+		displaySize := session.DisplaySize
+		session.mu.Unlock()
+		log.Printf("[ScreenMirror] Found existing session for device: %s, IsStreaming: %v", deviceSn, isStreaming)
+		if isStreaming {
 			return map[string]interface{}{
-				"success": true,
+				"success":     true,
+				"transport":   transport,
+				"wsUrl":       wsURL,
+				"videoScale":  videoScale,
+				"displaySize": displaySize,
 			}, nil
 		}
-		// 如果会话存在但不在流式传输，先清理旧会话
+		// 清理非活跃的残留会话
 		log.Printf("[ScreenMirror] Cleaning up stale session for device: %s", deviceSn)
-		session.mu.Lock()
-		if session.h264Capture != nil {
-			_ = session.h264Capture.Stop()
-		}
-		if session.gesture != nil {
-			_ = session.gesture.Close()
-		}
-		if session.screenCapture != nil {
-			log.Printf("[ScreenMirror] Stopping old screen capture for device: %s", deviceSn)
-			session.screenCapture.StopCaptureScreen()
-		}
-		if session.device != nil {
-			log.Printf("[ScreenMirror] Closing old device connection for device: %s", deviceSn)
-			session.device.Close()
-		}
-		session.mu.Unlock()
+		cleanupHarmonySessionLocked(session)
 		delete(screenMirrorSessions, deviceSn)
-		log.Printf("[ScreenMirror] Stale session cleaned up for device: %s", deviceSn)
-		// 等待一小段时间确保资源完全释放
-		time.Sleep(200 * time.Millisecond)
 	}
 
 	// 创建新会话
 	session := &ScreenMirrorSession{
 		DeviceID:    deviceSn,
 		IsStreaming: false,
+		VideoScale:  1,
 		DisplaySize: DisplaySize{Width: 0, Height: 0},
 		stopChan:    make(chan struct{}),
 	}
-
 	screenMirrorSessions[deviceSn] = session
 
-	// 初始化 hypium-driver 设备
-	device := hypium.NewDevice(deviceSn)
-	if err := device.InitDevice(); err != nil {
+	hypiumDev := hypium.NewDevice(deviceSn)
+	session.device = hypiumDev
+
+	h264Opts := hypium.H264OptionsFromQuality(scale)
+	h264Capture := hypium.NewH264CaptureWithOptions(hypiumDev, h264Opts)
+
+	hub := getMirrorWSHub()
+	wsURL, wsErr := hub.RegisterSession(deviceSn, h264Capture.RequestIDRFrame)
+	if wsErr != nil {
+		log.Printf("[ScreenMirror] Binary WebSocket unavailable, will use Wails events: %v", wsErr)
+		wsURL = ""
+	}
+	session.WSURL = wsURL
+
+	h264Capture.SetErrorCallback(func(err error) {
+		errMsg := err.Error()
+		hub.PublishError(deviceSn, errMsg)
+		emitError(context.Background(), deviceSn, errMsg)
+	})
+
+	// H.264 帧优先走零 Base64 的本地二进制 WebSocket；无 WS 连接时降级走 Wails 事件，保证兼容性。
+	emitH264Frame := func(frame hypium.H264Frame) {
+		if frame.IsConfig && frame.Width > 0 && frame.Height > 0 {
+			session.mu.Lock()
+			if session.DisplaySize.Width == 0 || session.DisplaySize.Height == 0 {
+				session.DisplaySize = DisplaySize{
+					Width:  frame.Width * h264Opts.Scale,
+					Height: frame.Height * h264Opts.Scale,
+				}
+			}
+			session.mu.Unlock()
+		}
+
+		if hub.PublishH264Frame(deviceSn, frame.Data, frame.IsConfig, frame.IsKeyframe, frame.Width, frame.Height, frame.PTS) {
+			return
+		}
+		app := application.Get()
+		if app == nil {
+			return
+		}
+		app.Event.Emit("screenMirror:frame", map[string]interface{}{
+			"deviceSn":   deviceSn,
+			"transport":  "h264",
+			"data":       base64.StdEncoding.EncodeToString(frame.Data),
+			"isKeyframe": frame.IsKeyframe,
+			"isConfig":   frame.IsConfig,
+			"pts":        frame.PTS,
+		})
+	}
+
+	// 关键路径：直接启动 HarmonyOS H.264 gRPC 录屏流（不阻塞在 uitest/GestureChannel/power-shell 上）
+	if err := h264Capture.Start(emitH264Frame); err == nil {
+		probe := h264Capture.ProbeResult()
+		if probe.CoverWidth > 0 && probe.CoverHeight > 0 {
+			session.DisplaySize = DisplaySize{
+				Width:  probe.CoverWidth,
+				Height: probe.CoverHeight,
+			}
+		}
+
+		session.mu.Lock()
+		session.h264Capture = h264Capture
+		session.Transport = "h264"
+		session.VideoScale = h264Opts.Scale
+		session.IsStreaming = true
+		displaySize := session.DisplaySize
+		session.mu.Unlock()
+
+		if displaySize.Width > 0 && displaySize.Height > 0 {
+			hub.PublishCodec(deviceSn, "h264", 0, displaySize.Width, displaySize.Height, h264Opts.Scale)
+			if app := application.Get(); app != nil {
+				app.Event.Emit("screenMirror:codec", map[string]interface{}{
+					"deviceSn":   deviceSn,
+					"transport":  "h264",
+					"codecId":    0,
+					"width":      displaySize.Width,
+					"height":     displaySize.Height,
+					"videoScale": h264Opts.Scale,
+				})
+			}
+		} else {
+			// 未从 cover_window_size 读到尺寸时异步补查，不阻塞首帧
+			go func() {
+				if size, err := a.getHarmonyOSDisplaySize(deviceSn); err == nil && size != nil {
+					session.mu.Lock()
+					if !session.IsStreaming {
+						session.mu.Unlock()
+						return
+					}
+					session.DisplaySize = *size
+					session.mu.Unlock()
+					hub.PublishCodec(deviceSn, "h264", 0, size.Width, size.Height, h264Opts.Scale)
+					if app := application.Get(); app != nil {
+						app.Event.Emit("screenMirror:codec", map[string]interface{}{
+							"deviceSn":   deviceSn,
+							"transport":  "h264",
+							"codecId":    0,
+							"width":      size.Width,
+							"height":     size.Height,
+							"videoScale": h264Opts.Scale,
+						})
+					}
+				}
+			}()
+		}
+
+		// 异步并行初始化亮屏保持与独立触摸通道（参考 DevEco Testing：与视频流解耦并行启动）
+		go a.initHarmonyMirrorAuxiliaries(session, deviceSn)
+
+		log.Printf("[ScreenMirror] HarmonyOS H.264 mirror started in %v: %s (scale=%d, display=%dx%d)",
+			time.Since(tStart), deviceSn, h264Opts.Scale, displaySize.Width, displaySize.Height)
+
+		return map[string]interface{}{
+			"success":     true,
+			"transport":   session.Transport,
+			"wsUrl":       wsURL,
+			"videoScale":  h264Opts.Scale,
+			"displaySize": displaySize,
+		}, nil
+	} else {
+		log.Printf("[ScreenMirror] H.264 unavailable, fallback to JPEG capture: %v", err)
+	}
+
+	// 回退到 JPEG 捕获模式（兼容极老系统或无 H.264 扩展环境）
+	if err := hypiumDev.InitDevice(); err != nil {
+		hub.UnregisterSession(deviceSn)
+		delete(screenMirrorSessions, deviceSn)
 		return map[string]interface{}{
 			"success": false,
 			"error":   fmt.Sprintf("初始化设备失败: %v", err),
 		}, err
 	}
-	// 投屏期间避免设备因超时进入休眠；停止时恢复原始超时策略。
-	if _, err := hdc.ExecuteHdc([]string{"-t", deviceSn, "shell", "power-shell", "timeout", "-o", "60000"}); err == nil {
-		if _, err := hdc.ExecuteHdc([]string{"-t", deviceSn, "shell", "power-shell", "wakeup"}); err == nil {
-			session.powerAwake = true
-		}
-	}
 
-	// 创建 RPC 客户端
-	rpcClient := hypium.NewRpcClient(device)
-
-	// 创建屏幕捕获管理器。JPEG 仍作为 H.264 启动失败时的兼容回退。
-	screenCapture := hypium.NewScreenCapture(device, rpcClient)
-
-	session.device = device
+	rpcClient := hypium.NewRpcClient(hypiumDev)
+	screenCapture := hypium.NewScreenCapture(hypiumDev, rpcClient)
 	session.rpcClient = rpcClient
 	session.screenCapture = screenCapture
 
-	// 获取屏幕尺寸
-	size, err := a.GetDisplaySize(deviceSn)
-	if err == nil && size != nil {
+	if size, err := a.getHarmonyOSDisplaySize(deviceSn); err == nil && size != nil {
 		session.DisplaySize = *size
 	}
-
-	log.Printf("[ScreenMirror] Starting screen mirror with hypium-driver: %s", deviceSn)
-
-	// 触摸通道与视频通道独立建立；触摸通道失败时本轮会话降级为 uiInput。
-	gesture, gestureErr := hypium.NewGestureChannel(device)
-	if gestureErr != nil {
+	if gesture, gestureErr := hypium.NewGestureChannel(hypiumDev); gestureErr != nil {
 		log.Printf("[ScreenMirror] GestureChannel unavailable, fallback to uiInput: %v", gestureErr)
 	} else {
 		session.gesture = gesture
 	}
 
-	// H.264 事件沿用 Android 已有 screenMirror:frame 事件格式，新增 transport 元数据。
-	emitH264Frame := func(frame hypium.H264Frame) {
+	frameCallback := func(frameData []byte) {
+		if hub.PublishJPEGFrame(deviceSn, frameData) {
+			return
+		}
 		app := application.Get()
 		if app == nil {
 			return
 		}
-		if frame.IsConfig {
-			record, err := scrcpy.BuildAVCDecoderConfigRecord(frame.Data)
-			if err != nil {
-				log.Printf("[ScreenMirror] H.264 配置帧解析失败: %v", err)
-				return
-			}
-			app.Event.Emit("screenMirror:frame", map[string]interface{}{
-				"deviceSn":   deviceSn,
-				"transport":  "h264",
-				"data":       base64.StdEncoding.EncodeToString(record),
-				"isKeyframe": true,
-				"isConfig":   true,
-				"pts":        frame.PTS,
-			})
-		}
-		avccData, detectedKeyframe := scrcpy.AnnexBToAVCC(frame.Data)
 		app.Event.Emit("screenMirror:frame", map[string]interface{}{
-			"deviceSn":   deviceSn,
-			"transport":  "h264",
-			"data":       base64.StdEncoding.EncodeToString(avccData),
-			"isKeyframe": frame.IsKeyframe || detectedKeyframe,
-			"isConfig":   false,
-			"pts":        frame.PTS,
+			"deviceSn":  deviceSn,
+			"transport": "jpeg",
+			"data":      base64.StdEncoding.EncodeToString(frameData),
 		})
 	}
-
-	// 先尝试 DevEco 验证过的屏幕扩展 + H.264 gRPC 流。
-	h264Capture := hypium.NewH264Capture(device)
-	if err := h264Capture.Start(emitH264Frame); err == nil {
-		session.h264Capture = h264Capture
-		session.Transport = "h264"
-		if size := session.DisplaySize; size.Width > 0 && size.Height > 0 {
-			app := application.Get()
-			if app != nil {
-				app.Event.Emit("screenMirror:codec", map[string]interface{}{
-					"deviceSn":  deviceSn,
-					"transport": "h264",
-					"codecId":   0,
-					"width":     size.Width,
-					"height":    size.Height,
-				})
-			}
-		}
-		log.Printf("[ScreenMirror] HarmonyOS H.264 mirror started: %s", deviceSn)
-	} else {
-		log.Printf("[ScreenMirror] H.264 unavailable, fallback to JPEG capture: %v", err)
-		frameCallback := func(frameData []byte) {
-			app := application.Get()
-			if app == nil {
-				return
-			}
-			app.Event.Emit("screenMirror:frame", map[string]interface{}{
-				"deviceSn":  deviceSn,
-				"transport": "jpeg",
-				"data":      base64.StdEncoding.EncodeToString(frameData),
-			})
-		}
-		if err := screenCapture.StartCaptureScreen(scale, frameCallback); err != nil {
-			log.Printf("[ScreenMirror] ERROR: StartCaptureScreen failed: %v", err)
-			if session.gesture != nil {
-				_ = session.gesture.Close()
-			}
-			_ = device.Close()
-			if session.powerAwake {
-				_, _ = hdc.ExecuteHdc([]string{"-t", deviceSn, "shell", "power-shell", "timeout", "-r"})
-			}
-			delete(screenMirrorSessions, deviceSn)
-			return map[string]interface{}{"success": false, "error": fmt.Sprintf("启动屏幕捕获失败: %v", err)}, err
-		}
-		session.Transport = "jpeg"
-		log.Printf("[ScreenMirror] HarmonyOS JPEG fallback started: %s", deviceSn)
+	if err := screenCapture.StartCaptureScreen(scale, frameCallback); err != nil {
+		log.Printf("[ScreenMirror] ERROR: StartCaptureScreen failed: %v", err)
+		hub.UnregisterSession(deviceSn)
+		cleanupHarmonySessionLocked(session)
+		delete(screenMirrorSessions, deviceSn)
+		return map[string]interface{}{"success": false, "error": fmt.Sprintf("启动屏幕捕获失败: %v", err)}, err
 	}
 
 	session.mu.Lock()
+	session.Transport = "jpeg"
+	session.VideoScale = 1
 	session.IsStreaming = true
+	displaySize := session.DisplaySize
 	session.mu.Unlock()
 
-	log.Printf("[ScreenMirror] Screen mirror started successfully: %s", deviceSn)
+	hub.PublishCodec(deviceSn, "jpeg", 0, displaySize.Width, displaySize.Height, 1)
+	go a.keepHarmonyScreenAwake(session, deviceSn)
+
+	log.Printf("[ScreenMirror] HarmonyOS JPEG fallback started in %v: %s", time.Since(tStart), deviceSn)
 
 	return map[string]interface{}{
-		"success":   true,
-		"transport": session.Transport,
+		"success":     true,
+		"transport":   session.Transport,
+		"wsUrl":       wsURL,
+		"videoScale":  1,
+		"displaySize": displaySize,
 	}, nil
+}
+
+// initHarmonyMirrorAuxiliaries 后台并行启动亮屏策略和触摸通道，避免拖慢投屏首帧速度。
+func (a *App) initHarmonyMirrorAuxiliaries(session *ScreenMirrorSession, deviceSn string) {
+	go a.keepHarmonyScreenAwake(session, deviceSn)
+
+	select {
+	case <-session.stopChan:
+		return
+	default:
+	}
+
+	gesture, err := hypium.NewGestureChannel(session.device)
+	if err != nil {
+		log.Printf("[ScreenMirror] Async GestureChannel unavailable, fallback to uiInput: %v", err)
+		return
+	}
+
+	session.mu.Lock()
+	if !session.IsStreaming {
+		session.mu.Unlock()
+		_ = gesture.Close()
+		return
+	}
+	session.gesture = gesture
+	session.mu.Unlock()
+	log.Printf("[ScreenMirror] Async GestureChannel ready for device: %s", deviceSn)
+}
+
+func (a *App) keepHarmonyScreenAwake(session *ScreenMirrorSession, deviceSn string) {
+	select {
+	case <-session.stopChan:
+		return
+	default:
+	}
+	// 单次 shell 完成超时设置 + 唤醒，并减少一次 hdc 往返
+	if _, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceSn, "shell", "power-shell timeout -o 60000; power-shell wakeup"}, 5*time.Second); err != nil {
+		return
+	}
+	session.mu.Lock()
+	stillActive := session.IsStreaming
+	if stillActive {
+		session.powerAwake = true
+	}
+	session.mu.Unlock()
+	if !stillActive {
+		_, _ = hdc.ExecuteHdcWithTimeout([]string{"-t", deviceSn, "shell", "power-shell timeout -r"}, 3*time.Second)
+	}
+}
+
+func cleanupHarmonySessionLocked(session *ScreenMirrorSession) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+
+	if session.h264Capture != nil {
+		if err := session.h264Capture.Stop(); err != nil {
+			log.Printf("[ScreenMirror] H.264 stop failed: %v", err)
+		}
+		session.h264Capture = nil
+	}
+	if session.screenCapture != nil {
+		if err := session.screenCapture.StopCaptureScreen(); err != nil {
+			log.Printf("[ScreenMirror] ERROR: StopCaptureScreen failed for device %s: %v", session.DeviceID, err)
+		}
+		session.screenCapture = nil
+	}
+	if session.gesture != nil {
+		if err := session.gesture.Close(); err != nil {
+			log.Printf("[ScreenMirror] GestureChannel close failed: %v", err)
+		}
+		session.gesture = nil
+	}
+	if session.powerAwake {
+		_, _ = hdc.ExecuteHdcWithTimeout([]string{"-t", session.DeviceID, "shell", "power-shell timeout -r"}, 3*time.Second)
+		session.powerAwake = false
+	}
+	if session.ticker != nil {
+		session.ticker.Stop()
+		session.ticker = nil
+	}
+	if session.stopChan != nil {
+		select {
+		case <-session.stopChan:
+		default:
+			close(session.stopChan)
+		}
+	}
+	session.IsStreaming = false
+	if session.tempDir != "" {
+		_ = os.RemoveAll(session.tempDir)
+		session.tempDir = ""
+	}
+	if session.device != nil {
+		_ = session.device.Close()
+		session.device = nil
+	}
+	session.rpcClient = nil
+}
+
+// RequestScreenMirrorIDR 允许前端在需要时主动请求设备发送 H.264 关键帧。
+func (a *App) RequestScreenMirrorIDR(deviceSn string) bool {
+	screenMirrorMutex.RLock()
+	session := screenMirrorSessions[deviceSn]
+	screenMirrorMutex.RUnlock()
+	if session == nil {
+		return false
+	}
+	session.mu.Lock()
+	h264 := session.h264Capture
+	session.mu.Unlock()
+	if h264 == nil {
+		return false
+	}
+	h264.RequestIDRFrame()
+	return true
+}
+
+// StopAllHarmonyScreenMirrors 在应用退出时统一清理所有 HarmonyOS 投屏会话与设备端进程。
+func (a *App) StopAllHarmonyScreenMirrors() {
+	screenMirrorMutex.Lock()
+	sessions := make([]*ScreenMirrorSession, 0, len(screenMirrorSessions))
+	for sn, sess := range screenMirrorSessions {
+		sessions = append(sessions, sess)
+		delete(screenMirrorSessions, sn)
+	}
+	screenMirrorMutex.Unlock()
+
+	hub := getMirrorWSHub()
+	for _, sess := range sessions {
+		hub.UnregisterSession(sess.DeviceID)
+		cleanupHarmonySessionLocked(sess)
+	}
 }
 
 // StopScreenMirror 停止投屏
@@ -355,111 +540,22 @@ func (a *App) stopHarmonyOSScreenMirror(deviceSn string) (map[string]interface{}
 	log.Printf("[ScreenMirror] Stopping HarmonyOS screen mirror: %s", deviceSn)
 
 	screenMirrorMutex.Lock()
-	defer screenMirrorMutex.Unlock()
-
 	session, ok := screenMirrorSessions[deviceSn]
+	if ok {
+		delete(screenMirrorSessions, deviceSn)
+	}
+	screenMirrorMutex.Unlock()
+
+	getMirrorWSHub().UnregisterSession(deviceSn)
+
 	if !ok {
 		log.Printf("[ScreenMirror] WARNING: Session not found for device: %s", deviceSn)
-		return map[string]interface{}{
-			"success": false,
-			"error":   "Session not found",
-		}, nil
-	}
-
-	log.Printf("[ScreenMirror] Found session for device: %s, IsStreaming: %v", deviceSn, session.IsStreaming)
-
-	session.mu.Lock()
-	defer session.mu.Unlock()
-
-	if !session.IsStreaming {
-		log.Printf("[ScreenMirror] Session is not streaming, returning success")
 		return map[string]interface{}{
 			"success": true,
 		}, nil
 	}
 
-	log.Printf("[ScreenMirror] Stopping screen capture for device: %s", deviceSn)
-
-	// 停止屏幕捕获
-	if session.h264Capture != nil {
-		log.Printf("[ScreenMirror] Stopping H.264 capture for device: %s", deviceSn)
-		if err := session.h264Capture.Stop(); err != nil {
-			log.Printf("[ScreenMirror] H.264 stop failed: %v", err)
-		}
-		session.h264Capture = nil
-	}
-	if session.screenCapture != nil {
-		log.Printf("[ScreenMirror] Calling StopCaptureScreen for device: %s", deviceSn)
-		if err := session.screenCapture.StopCaptureScreen(); err != nil {
-			log.Printf("[ScreenMirror] ERROR: StopCaptureScreen failed for device %s: %v", deviceSn, err)
-		} else {
-			log.Printf("[ScreenMirror] StopCaptureScreen succeeded for device: %s", deviceSn)
-		}
-	} else {
-		log.Printf("[ScreenMirror] WARNING: screenCapture is nil for device: %s", deviceSn)
-	}
-	if session.gesture != nil {
-		if err := session.gesture.Close(); err != nil {
-			log.Printf("[ScreenMirror] GestureChannel close failed: %v", err)
-		}
-		session.gesture = nil
-	}
-	if session.powerAwake {
-		_, _ = hdc.ExecuteHdc([]string{"-t", deviceSn, "shell", "power-shell", "timeout", "-r"})
-		session.powerAwake = false
-	}
-
-	// 停止定时器（如果存在）
-	if session.ticker != nil {
-		log.Printf("[ScreenMirror] Stopping ticker for device: %s", deviceSn)
-		session.ticker.Stop()
-		session.ticker = nil
-	}
-
-	// 关闭 stopChan
-	if session.stopChan != nil {
-		log.Printf("[ScreenMirror] Closing stopChan for device: %s", deviceSn)
-		select {
-		case <-session.stopChan:
-			// 已经关闭
-		default:
-			close(session.stopChan)
-		}
-	}
-
-	session.IsStreaming = false
-	log.Printf("[ScreenMirror] Set IsStreaming=false for device: %s", deviceSn)
-
-	// 清理临时目录
-	if session.tempDir != "" {
-		log.Printf("[ScreenMirror] Removing temp directory: %s", session.tempDir)
-		if err := os.RemoveAll(session.tempDir); err != nil {
-			log.Printf("[ScreenMirror] ERROR: Failed to remove temp directory %s: %v", session.tempDir, err)
-		}
-		session.tempDir = ""
-	}
-
-	// 关闭设备连接
-	if session.device != nil {
-		log.Printf("[ScreenMirror] Closing device connection for device: %s", deviceSn)
-		if err := session.device.Close(); err != nil {
-			log.Printf("[ScreenMirror] ERROR: Close device failed for device %s: %v", deviceSn, err)
-		} else {
-			log.Printf("[ScreenMirror] Device connection closed successfully for device: %s", deviceSn)
-		}
-		session.device = nil
-	} else {
-		log.Printf("[ScreenMirror] WARNING: device is nil for device: %s", deviceSn)
-	}
-
-	// 清理其他引用
-	session.rpcClient = nil
-	session.screenCapture = nil
-
-	// 从会话列表中移除
-	delete(screenMirrorSessions, deviceSn)
-	log.Printf("[ScreenMirror] Session removed from map for device: %s", deviceSn)
-
+	cleanupHarmonySessionLocked(session)
 	log.Printf("[ScreenMirror] HarmonyOS screen mirror stopped successfully: %s", deviceSn)
 
 	return map[string]interface{}{

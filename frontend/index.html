@@ -26,7 +26,7 @@
     <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://appimg-drcn.dbankcdn.com https://*.dbankcdn.com; connect-src 'self' https://*.posthog.com https://*.posthog.io"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://appimg-drcn.dbankcdn.com https://*.dbankcdn.com; connect-src 'self' ws://127.0.0.1:* https://*.posthog.com https://*.posthog.io"
     />
 </head>
 <body data-file-drop-target>

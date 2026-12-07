@@ -140,6 +140,8 @@ func (a *AppService) ServiceShutdown() error {
 	adb.StopAllLogcatStreams()
 	hdc.StopAllHilogStreams()
 	scrcpy.GetManager().StopAll()
+	a.StopAllHarmonyScreenMirrors()
+	shutdownMirrorWSHub()
 	if err := a.StopAllShells(); err != nil {
 		log.Printf("[Backend] Failed to stop shell processes during shutdown: %v", err)
 	}

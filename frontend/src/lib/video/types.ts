@@ -2,6 +2,8 @@ export interface VideoCodecInfo {
   codecId: number
   width: number
   height: number
+  transport?: string
+  videoScale?: number
 }
 
 export interface VideoFrameData {
