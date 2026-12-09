@@ -429,6 +429,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       requestBodyMatch: boolean
       responseBodyMatch: boolean
       requestHeadersMatch: boolean
+      responseHeadersMatch?: boolean
       requestParamsMatch: boolean
       matches: Array<{ start: number; end: number; text: string }>
     }>()
@@ -440,6 +441,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         requestBodyMatch: false,
         responseBodyMatch: false,
         requestHeadersMatch: false,
+        responseHeadersMatch: false,
         requestParamsMatch: false,
         matches: [] as Array<{ start: number; end: number; text: string }>
       }
@@ -477,6 +479,16 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         }
       }
 
+      // 搜索 response-headers
+      if (request.responseHeaders) {
+        const respHeadersText = Object.entries(request.responseHeaders).map(([k, v]) => `${k}: ${v}`).join('\n')
+        const respHeadersMatches = findSearchMatches(respHeadersText, regex)
+        if (respHeadersMatches.length > 0) {
+          result.responseHeadersMatch = true
+          result.matches.push(...respHeadersMatches)
+        }
+      }
+
       // 搜索 request-params
       if (request.requestParams) {
         const paramsText = Object.entries(request.requestParams).map(([k, v]) => `${k}: ${v}`).join('\n')
@@ -487,7 +499,14 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         }
       }
 
-      if (result.urlMatch || result.requestBodyMatch || result.responseBodyMatch || result.requestHeadersMatch || result.requestParamsMatch) {
+      if (
+        result.urlMatch ||
+        result.requestBodyMatch ||
+        result.responseBodyMatch ||
+        result.requestHeadersMatch ||
+        result.responseHeadersMatch ||
+        result.requestParamsMatch
+      ) {
         matches.set(requestKey, result)
       }
     }

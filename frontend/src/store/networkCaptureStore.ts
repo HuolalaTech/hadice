@@ -55,6 +55,7 @@ export interface SearchMatchResult {
   requestBodyMatch: boolean
   responseBodyMatch: boolean
   requestHeadersMatch: boolean
+  responseHeadersMatch?: boolean
   requestParamsMatch: boolean
   matches: Array<{ start: number; end: number; text: string }>
 }

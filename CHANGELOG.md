@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-09
+
+- 优化鸿蒙投屏连接速度与稳定性
+- 鸿蒙抓包新增 ArkHook 模式，免集成 SDK、免 CA 证书、免配置代理实时抓取 HTTP、RCP 请求，且支持 Mock
+- 优化整体布局，更紧凑，信息密度更大
+
+[2.4.0]: https://github.com/HuolalaTech/hadice/releases/tag/v2.4.0
+
 ## [2.3.13] - 2026-11-30
 
 - Android 抓包支持 Flutter `dart:io`，并支持读取和展示 Gnet 请求体

@@ -14,7 +14,8 @@ import {
   Scissors,
   ArrowDownToLine,
   Download,
-  Trash2
+  Trash2,
+  Radar
 } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -91,8 +92,8 @@ interface NetworkRequestTableProps {
 // Constants
 // ======================================================================
 
-const ROW_HEIGHT = 64
-const BOUNDARY_HEIGHT = 40
+const ROW_HEIGHT = 56
+const BOUNDARY_HEIGHT = 32
 const OVERSCAN = 12
 const VIRTUALIZE_ABOVE = 256
 const URL_EXTRACT_STORAGE_KEY = 'network-capture-url-extract-regex' // 旧单值，迁移用
@@ -286,21 +287,34 @@ function RollingUrlCount({ value }: { value: number }): React.JSX.Element | null
 // Pure helpers (no JSX, no hooks)
 // ======================================================================
 
-function getMethodColor(method: string): string {
-  const colors: Record<string, string> = {
-    GET: 'text-blue-500', POST: 'text-green-700 dark:text-green-400', PUT: 'text-yellow-500',
-    DELETE: 'text-red-500', PATCH: 'text-purple-500', HEAD: 'text-gray-500',
-    OPTIONS: 'text-gray-500'
+function getMethodBadgeClass(method: string): string {
+  switch (method.toUpperCase()) {
+    case 'GET':
+      return 'bg-sky-500/12 text-sky-700 dark:text-sky-400 border-sky-500/25'
+    case 'POST':
+      return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+    case 'PUT':
+    case 'PATCH':
+      return 'bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/25'
+    case 'DELETE':
+      return 'bg-red-500/12 text-red-700 dark:text-red-400 border-red-500/25'
+    default:
+      return 'bg-muted text-muted-foreground border-border'
   }
-  return colors[method.toUpperCase()] || 'text-muted-foreground'
 }
 
 function getStatusCodeColor(statusCode?: number): string {
-  if (!statusCode) return 'text-muted-foreground'
-  if (statusCode >= 200 && statusCode < 300) return 'text-green-700 border-green-700 dark:text-green-400 dark:border-green-400'
-  if (statusCode >= 300 && statusCode < 400) return 'text-yellow-500 border-yellow-500'
-  if (statusCode >= 400) return 'text-red-500 border-red-500'
-  return 'text-muted-foreground border-muted-foreground'
+  if (!statusCode) return 'bg-muted text-muted-foreground border-border'
+  if (statusCode >= 200 && statusCode < 300) {
+    return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+  }
+  if (statusCode >= 300 && statusCode < 400) {
+    return 'bg-sky-500/12 text-sky-700 dark:text-sky-400 border-sky-500/25'
+  }
+  if (statusCode >= 400 && statusCode < 500) {
+    return 'bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/25'
+  }
+  return 'bg-red-500/12 text-red-700 dark:text-red-400 border-red-500/25'
 }
 
 function headerEqualsTrue(headers: Record<string, string> | undefined, name: string): boolean {
@@ -406,7 +420,7 @@ function buildRowData(
     captureSource: captureSource?.toLowerCase() === 'okhttp' ? 'OkHTTP' : captureSource,
     isMock: isMockRequest(item),
     method: item.method,
-    methodColor: getMethodColor(item.method),
+    methodColor: getMethodBadgeClass(item.method),
     url: item.url || '-',
     fullUrl: decodeNetworkUrlForDisplay(buildNetworkRequestUrl(item)),
   }
@@ -470,13 +484,15 @@ const MemoizedRow = React.memo(function MemoizedRow({
   if (rowData.type === 'boundary') {
     return (
       <div
-        className="bg-muted/50 border-l-4 border-l-orange-400 px-4 flex items-center border-b border-border/30"
+        className="px-3 flex items-center gap-2.5 bg-surface-subtle/50 border-b border-border/40"
         style={{ height: rowHeight }}
       >
-        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground w-full">
-          <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0" />
-          <span className="font-medium">{rowData.boundaryMessage}</span>
-        </div>
+        <div className="h-px flex-1 bg-border/70" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+          <span className="h-1.5 w-1.5 rounded-full bg-primary/80 shrink-0" />
+          {rowData.boundaryMessage}
+        </span>
+        <div className="h-px flex-1 bg-border/70" />
       </div>
     )
   }
@@ -491,14 +507,14 @@ const MemoizedRow = React.memo(function MemoizedRow({
 
   const canMockRequest = rowData.captureSource === 'Dart' ? undefined : onMockRequest
   const rowTone = rowData.isSelected
-    ? 'bg-primary/10'
-    : 'hover:bg-secondary/30'
+    ? 'bg-primary/10 ring-1 ring-inset ring-primary/25'
+    : 'hover:bg-surface-subtle/80'
 
   const favoriteStarButton = (
     <button
       type="button"
       className={cn(
-        'shrink-0 mt-0.5 p-0.5 transition-opacity hover:text-amber-500',
+        'shrink-0 p-0.5 rounded transition-opacity hover:text-amber-500',
         // 已收藏常显；未收藏仅行悬停显示
         fav ? 'text-amber-500 opacity-100' : 'text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
       )}
@@ -516,23 +532,35 @@ const MemoizedRow = React.memo(function MemoizedRow({
 
   const rowContent = (
     <div
-      className={`group grid ${showExportCheckboxes ? 'grid-cols-[28px_1fr]' : 'grid-cols-[48px_1fr]'} gap-3 px-3 py-1 cursor-pointer select-none items-center border-b border-border/30 ${rowTone}`}
+      className={cn(
+        'group grid gap-2.5 px-2.5 py-1 cursor-pointer select-none items-center border-b border-border/40 transition-colors',
+        showExportCheckboxes ? 'grid-cols-[24px_1fr]' : 'grid-cols-[54px_1fr]',
+        rowTone
+      )}
       style={{ height: rowHeight }}
       onClick={() => onSelect(rowData.request)}
       onContextMenu={() => onSelect(rowData.request)}
     >
       {showExportCheckboxes && (
         <div className="flex items-center justify-center p-1 -m-1" onClick={e => e.stopPropagation()}>
-          <Checkbox checked={rowData.isChecked} onCheckedChange={() => onToggleCheck?.(rowData.request)} className="h-4 w-4" />
+          <Checkbox checked={rowData.isChecked} onCheckedChange={() => onToggleCheck?.(rowData.request)} className="h-3.5 w-3.5" />
         </div>
       )}
 
       {showExportCheckboxes ? (
-        /* Android export mode: URL only */
-        <div className="min-w-0 flex flex-col justify-center leading-tight overflow-hidden">
-          <div className="flex items-start gap-1.5 min-w-0">
+        /* Android export mode: compact Method + URL */
+        <div className="min-w-0 flex flex-col justify-center gap-1 overflow-hidden">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className={cn(
+                'inline-flex shrink-0 items-center px-1 py-0.5 rounded border text-xs font-mono font-semibold leading-none',
+                rowData.methodColor
+              )}
+            >
+              {rowData.method}
+            </span>
             <div
-              className="min-w-0 flex-1 text-xs font-mono line-clamp-2 break-all"
+              className="min-w-0 flex-1 text-xs font-mono truncate text-foreground/90"
               title={fullUrl}
             >
               {trimmedQuery && rowData.urlMatch
@@ -541,40 +569,49 @@ const MemoizedRow = React.memo(function MemoizedRow({
             </div>
             {favoriteStarButton}
           </div>
-          <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-            {rowData.hasMatch && <span className="w-1.5 h-1.5 bg-red-500 rounded-full flex-shrink-0" />}
-            <span className="text-xs text-muted-foreground">{rowData.formattedTimestamp}</span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            {rowData.hasMatch && <span className="h-1.5 w-1.5 bg-amber-500 rounded-full flex-shrink-0" />}
+            <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">{rowData.formattedTimestamp}</span>
             {rowData.statusCode != null && (
-              <span className={`text-xs px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
+              <span className={cn('text-xs font-mono tabular-nums px-1 py-0 rounded border leading-4 shrink-0', rowData.statusCodeClass)}>
+                {rowData.statusCode}
+              </span>
             )}
             {rowData.isMock && (
-              <span className="shrink-0 text-xs px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
+              <span className="shrink-0 text-xs px-1 py-0 rounded border border-purple-500/30 bg-purple-500/12 text-purple-700 dark:text-purple-400 font-medium leading-4">
                 mock
               </span>
             )}
             {rowData.captureSource && (
-              <span className="text-xs px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
+              <span className="shrink-0 text-xs px-1 py-0 rounded bg-muted/80 text-muted-foreground leading-4">
                 {rowData.captureSource}
               </span>
             )}
             {extractedOk && displayUrl !== fullUrl && (
-              <span className="text-xs text-muted-foreground truncate" title={fullUrl}>
+              <span className="text-xs font-mono text-muted-foreground/80 truncate" title={fullUrl}>
                 {fullUrl}
               </span>
             )}
           </div>
         </div>
       ) : (
-        /* Original mode: Method column + URL column */
+        /* HarmonyOS / standard mode: Method column + URL column */
         <>
-          <div className="flex items-center gap-1">
-            {rowData.hasMatch && <span className="w-1.5 h-1.5 bg-red-500 rounded-full flex-shrink-0" />}
-            <span className={`text-xs font-mono font-semibold ${rowData.methodColor}`}>{rowData.method}</span>
+          <div className="flex items-center gap-1 min-w-0">
+            {rowData.hasMatch && <span className="h-1.5 w-1.5 bg-amber-500 rounded-full flex-shrink-0" />}
+            <span
+              className={cn(
+                'inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-mono font-semibold leading-none',
+                rowData.methodColor
+              )}
+            >
+              {rowData.method}
+            </span>
           </div>
-          <div className="min-w-0 flex flex-col justify-center leading-tight overflow-hidden">
-            <div className="flex items-start gap-1.5 min-w-0">
+          <div className="min-w-0 flex flex-col justify-center gap-1 overflow-hidden">
+            <div className="flex items-center gap-1.5 min-w-0">
               <div
-                className="min-w-0 flex-1 text-xs font-mono line-clamp-2 break-all"
+                className="min-w-0 flex-1 text-xs font-mono truncate text-foreground/90"
                 title={fullUrl}
               >
                 {trimmedQuery && rowData.urlMatch
@@ -583,23 +620,25 @@ const MemoizedRow = React.memo(function MemoizedRow({
               </div>
               {favoriteStarButton}
             </div>
-            <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-              <span className="text-xs text-muted-foreground">{rowData.formattedTimestamp}</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">{rowData.formattedTimestamp}</span>
               {rowData.statusCode != null && (
-                <span className={`text-xs px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
+                <span className={cn('text-xs font-mono tabular-nums px-1 py-0 rounded border leading-4 shrink-0', rowData.statusCodeClass)}>
+                  {rowData.statusCode}
+                </span>
               )}
               {rowData.isMock && (
-                <span className="shrink-0 text-xs px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
+                <span className="shrink-0 text-xs px-1 py-0 rounded border border-purple-500/30 bg-purple-500/12 text-purple-700 dark:text-purple-400 font-medium leading-4">
                   mock
                 </span>
               )}
               {rowData.captureSource && (
-                <span className="text-xs px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
+                <span className="shrink-0 text-xs px-1 py-0 rounded bg-muted/80 text-muted-foreground leading-4">
                   {rowData.captureSource}
                 </span>
               )}
               {extractedOk && displayUrl !== fullUrl && (
-                <span className="text-xs text-muted-foreground truncate" title={fullUrl}>
+                <span className="text-xs font-mono text-muted-foreground/80 truncate" title={fullUrl}>
                   {fullUrl}
                 </span>
               )}
@@ -1096,29 +1135,29 @@ export function NetworkRequestTable({
     <div className="flex flex-col h-full min-h-0">
       {/* Fixed header */}
       {useIntegratedToolbar ? (
-        <div className="sticky top-0 z-10 bg-card border-b border-border flex-shrink-0">
-          {/* Row 1: 搜索 + 图标筛选开关 + URL 提取 Popover + 视图控制 */}
-          <div className="flex items-center gap-1.5 px-2.5 py-2 border-b border-border/60">
+        <div className="sticky top-0 z-10 bg-background border-b border-border flex-shrink-0">
+          {/* Row 1: 与右侧详情顶栏齐平（h-9 + bg-surface-subtle/70） */}
+          <div className="flex items-center gap-1 px-2 h-9 border-b border-border/70 bg-surface-subtle/70">
             <div className="relative flex-1 min-w-0">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchQueryChange(e.target.value)}
-                placeholder={isRegexMode ? '正则搜索URL / Header / Body' : '搜索URL / Header / Body关键字（空格/逗号分隔多个）'}
+                placeholder={isRegexMode ? '正则搜索 URL / Header / Body' : '搜索 URL / Header / Body（空格或逗号分隔）'}
                 style={
                   theme === 'dark'
                     ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                     : undefined
                 }
-                className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-[98px] text-xs outline-none transition-colors focus:border-ring placeholder:text-muted-foreground"
+                className="h-7 w-full rounded-md border border-input bg-background pl-7 pr-[94px] text-xs outline-none transition-colors focus:border-ring placeholder:text-muted-foreground"
               />
               <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => onSearchQueryChange('')}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                     title="清空搜索"
                     aria-label="清空搜索"
                   >
@@ -1129,7 +1168,7 @@ export function NetworkRequestTable({
                   type="button"
                   onClick={() => onIsRegexModeChange?.(!isRegexMode)}
                   className={cn(
-                    'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                    'inline-flex h-5 w-5 items-center justify-center rounded transition-colors',
                     isRegexMode
                       ? 'bg-primary/15 text-primary'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -1138,13 +1177,13 @@ export function NetworkRequestTable({
                   aria-label="正则匹配"
                   aria-pressed={isRegexMode}
                 >
-                  <Regex className="h-3.5 w-3.5" />
+                  <Regex className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onIsFilterModeChange?.(!isFilterMode)}
                   className={cn(
-                    'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                    'inline-flex h-5 w-5 items-center justify-center rounded transition-colors',
                     isFilterMode
                       ? 'bg-primary/15 text-primary'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -1153,13 +1192,13 @@ export function NetworkRequestTable({
                   aria-label="仅显示匹配项"
                   aria-pressed={isFilterMode}
                 >
-                  <Filter className="h-3.5 w-3.5" />
+                  <Filter className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setFavoritesFilterOn(!favoritesFilterOn)}
                   className={cn(
-                    'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                    'inline-flex h-5 w-5 items-center justify-center rounded transition-colors',
                     favoritesFilterOn
                       ? 'bg-amber-500/15 text-amber-500'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -1168,7 +1207,7 @@ export function NetworkRequestTable({
                   aria-label="仅显示收藏"
                   aria-pressed={favoritesFilterOn}
                 >
-                  <Star className={cn('h-3.5 w-3.5', favoritesFilterOn && 'fill-current')} />
+                  <Star className={cn('h-3 w-3', favoritesFilterOn && 'fill-current')} />
                 </button>
               </div>
             </div>
@@ -1180,7 +1219,7 @@ export function NetworkRequestTable({
                 variant={urlExtractPatterns.length > 0 ? 'secondary' : 'ghost'}
                 size="sm"
                 className={cn(
-                  'h-8 px-2 gap-1 text-xs',
+                  'h-7 px-1.5 gap-1 text-xs',
                   urlExtractPatterns.length > 0 && 'text-primary'
                 )}
                 onClick={() => {
@@ -1303,7 +1342,7 @@ export function NetworkRequestTable({
               type="button"
               variant={autoScrollEnabled ? 'secondary' : 'ghost'}
               size="icon"
-              className={cn('h-8 w-8 shrink-0', autoScrollEnabled && 'text-primary')}
+              className={cn('h-7 w-7 shrink-0', autoScrollEnabled && 'text-primary')}
               title={autoScrollEnabled ? '自动滚动：已开启' : '自动滚动：已关闭'}
               aria-label="自动滚动"
               aria-pressed={autoScrollEnabled}
@@ -1317,7 +1356,7 @@ export function NetworkRequestTable({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
                 title="清空全部请求"
                 aria-label="清空全部请求"
                 onClick={onClearAll}
@@ -1332,7 +1371,7 @@ export function NetworkRequestTable({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
                 title="折叠列表"
                 aria-label="折叠列表"
                 onClick={onCollapsePanel}
@@ -1345,8 +1384,8 @@ export function NetworkRequestTable({
           {/* Row 2: 列表头 / 勾选时的上下文批量操作条 */}
           <div
             className={cn(
-              'flex items-center gap-2.5 h-8 px-3 text-xs transition-colors',
-              selectedCount > 0 ? 'bg-primary/5' : 'bg-muted/20'
+              'flex items-center gap-2 h-7 px-2.5 text-xs transition-colors',
+              selectedCount > 0 ? 'bg-primary/8' : 'bg-background'
             )}
           >
             {showExportCheckboxes && (
@@ -1454,10 +1493,13 @@ export function NetworkRequestTable({
 
       {/* Empty / virtualised body */}
       {allItems.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-muted-foreground">
-          <div className="text-center">
-            <p className="text-sm">{emptyTitle}</p>
-            <p className="text-xs mt-1">{emptySubtitle}</p>
+        <div className="flex flex-1 items-center justify-center p-6 text-muted-foreground">
+          <div className="flex flex-col items-center gap-2 text-center max-w-[240px]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-subtle border border-border/60 text-muted-foreground">
+              <Radar className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <p className="text-ui font-medium text-foreground/80">{emptyTitle}</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">{emptySubtitle}</p>
           </div>
         </div>
       ) : (

@@ -1,20 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Globe, PanelRightClose, Star } from 'lucide-react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, Copy, FileSearch, Globe, PanelRightClose, Search, Star, X } from 'lucide-react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
+import { Decoration, type DecorationSet, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { RangeSetBuilder, type Extension } from '@codemirror/state'
 import { json } from '@codemirror/lang-json'
 import { foldAll, unfoldAll } from '@codemirror/language'
 import { toast } from 'sonner'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getNetworkRequestKey } from '@/lib/network-request-key'
 import { stripUrlForFavorite } from '@/lib/network-url'
 import { openWebPeek } from '@/lib/open-web-peek'
 import { copyTextToClipboard } from '@/lib/clipboard'
-import { cn } from '@/lib/utils'
+import { cn, MONO_FONT_FAMILY } from '@/lib/utils'
 import { useNetworkFavoriteStore } from '@/store/networkFavoriteStore'
 import { useThemeStore } from '@/store/themeStore'
-import { splitTextForHighlight } from '@/lib/network-search'
+import { buildSearchRegex, findSearchMatches, splitTextForHighlight } from '@/lib/network-search'
 import type { NetworkRequest } from '@/types/hdc'
 
 interface NetworkRequestDetailProps {
@@ -25,6 +26,7 @@ interface NetworkRequestDetailProps {
     requestBodyMatch: boolean
     responseBodyMatch: boolean
     requestHeadersMatch: boolean
+    responseHeadersMatch?: boolean
     requestParamsMatch: boolean
     matches: Array<{ start: number; end: number; text: string }>
   }>
@@ -256,40 +258,116 @@ function buildFullURL(baseURL: string | undefined, url: string | undefined, para
   return fullURL
 }
 
+const URL_EXPANDED_STORAGE_KEY = 'hadice-network-detail-url-expanded'
+const URL_EXPANDED_EVENT = 'hadice-network-detail-url-expanded-change'
+
+function loadUrlExpanded(): boolean {
+  try {
+    return localStorage.getItem(URL_EXPANDED_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveUrlExpanded(expanded: boolean): void {
+  try {
+    localStorage.setItem(URL_EXPANDED_STORAGE_KEY, expanded ? '1' : '0')
+  } catch {
+    // ignore
+  }
+  window.dispatchEvent(new CustomEvent<boolean>(URL_EXPANDED_EVENT, { detail: expanded }))
+}
+
+function getMethodBadgeClass(method: string | undefined): string {
+  switch ((method || '').toUpperCase()) {
+    case 'GET':
+      return 'bg-sky-500/12 text-sky-700 dark:text-sky-400 border-sky-500/25'
+    case 'POST':
+      return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+    case 'PUT':
+    case 'PATCH':
+      return 'bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/25'
+    case 'DELETE':
+      return 'bg-red-500/12 text-red-700 dark:text-red-400 border-red-500/25'
+    default:
+      return 'bg-muted text-muted-foreground border-border'
+  }
+}
+
+function getStatusBadgeClass(status: number | undefined): string {
+  if (!status) return 'bg-muted text-muted-foreground border-border'
+  if (status >= 200 && status < 300) {
+    return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+  }
+  if (status >= 300 && status < 400) {
+    return 'bg-sky-500/12 text-sky-700 dark:text-sky-400 border-sky-500/25'
+  }
+  if (status >= 400 && status < 500) {
+    return 'bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/25'
+  }
+  return 'bg-red-500/12 text-red-700 dark:text-red-400 border-red-500/25'
+}
+
+function formatByteSize(text: string): string {
+  const bytes = new Blob([text]).size
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 /**
- * 可折叠分区组件
+ * 可折叠分区组件（左置展开箭头 + 命中黄点 + 可选元信息计数）
  */
 function CollapsibleSection({
   title,
+  meta,
+  hasMatch = false,
   children,
   defaultOpen = true
 }: {
   title: string
+  meta?: string | number
+  hasMatch?: boolean
   children: React.ReactNode
   defaultOpen?: boolean
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(defaultOpen)
 
   return (
-    <div className="border-b border-border/50 last:border-b-0">
+    <div className="border-b border-border/60 last:border-b-0 min-w-0">
       <button
-        className="w-full flex items-center justify-between p-3 hover:bg-secondary/30 transition-colors gap-2"
+        type="button"
+        className="w-full flex items-center justify-between px-3 py-2 hover:bg-surface-subtle/80 transition-colors gap-2"
         onClick={() => setIsOpen(!isOpen)}
       >
-        <span className="font-medium text-sm">{title}</span>
-        {isOpen ? (
-          <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-        ) : (
-          <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+        <span className="flex items-center gap-1.5 min-w-0">
+          {isOpen ? (
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+          )}
+          <span className="font-semibold text-xs text-foreground/90 truncate">{title}</span>
+          {hasMatch && (
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"
+              title="包含搜索匹配项"
+              aria-label="包含搜索匹配项"
+            />
+          )}
+        </span>
+        {meta !== undefined && (
+          <span className="text-xs font-mono tabular-nums text-muted-foreground flex-shrink-0">
+            {meta}
+          </span>
         )}
       </button>
-      {isOpen && <div className="p-3 pt-0 w-full max-w-full overflow-hidden">{children}</div>}
+      {isOpen && <div className="px-3 pb-3 pt-0.5 w-full max-w-full min-w-0 overflow-hidden">{children}</div>}
     </div>
   )
 }
 
 /**
- * 高亮文本组件
+ * 高亮文本组件（全局搜索：黄色高亮）
  */
 function HighlightText({
   text,
@@ -319,13 +397,245 @@ function HighlightText({
   )
 }
 
+type DualHighlightKind = 'none' | 'global' | 'local' | 'local-active'
+
+interface DualHighlightChunk {
+  text: string
+  kind: DualHighlightKind
+  localMatchIndex?: number
+}
+
+function buildDualHighlightChunks(
+  text: string,
+  globalQuery: string,
+  isRegexMode: boolean,
+  localQuery: string,
+  activeLocalIndex: number
+): { chunks: DualHighlightChunk[]; localMatchCount: number } {
+  if (!text) return { chunks: [{ text: '', kind: 'none' }], localMatchCount: 0 }
+
+  const globalRegex = globalQuery.trim() ? buildSearchRegex(globalQuery, isRegexMode) : null
+  const localRegex = localQuery.trim() ? buildSearchRegex(localQuery, false) : null
+
+  const globalMatches = globalRegex ? findSearchMatches(text, globalRegex) : []
+  const localMatches = localRegex ? findSearchMatches(text, localRegex) : []
+
+  if (globalMatches.length === 0 && localMatches.length === 0) {
+    return { chunks: [{ text, kind: 'none' }], localMatchCount: 0 }
+  }
+
+  // 按区间切分边界，优先级：local-active > local > global > none
+  const boundsSet = new Set<number>([0, text.length])
+  for (const m of globalMatches) {
+    boundsSet.add(m.start)
+    boundsSet.add(m.end)
+  }
+  for (const m of localMatches) {
+    boundsSet.add(m.start)
+    boundsSet.add(m.end)
+  }
+  const bounds = Array.from(boundsSet).sort((a, b) => a - b)
+
+  let gIdx = 0
+  let lIdx = 0
+  const chunks: DualHighlightChunk[] = []
+  const markedLocal = new Set<number>()
+
+  for (let i = 0; i < bounds.length - 1; i++) {
+    const start = bounds[i]
+    const end = bounds[i + 1]
+    if (start >= end) continue
+
+    while (gIdx < globalMatches.length && globalMatches[gIdx].end <= start) gIdx++
+    while (lIdx < localMatches.length && localMatches[lIdx].end <= start) lIdx++
+
+    const inGlobal =
+      gIdx < globalMatches.length && globalMatches[gIdx].start <= start && globalMatches[gIdx].end >= end
+    const inLocal =
+      lIdx < localMatches.length && localMatches[lIdx].start <= start && localMatches[lIdx].end >= end
+
+    let kind: DualHighlightKind = 'none'
+    let localMatchIndex: number | undefined
+    if (inLocal) {
+      kind = lIdx === activeLocalIndex ? 'local-active' : 'local'
+      if (!markedLocal.has(lIdx)) {
+        localMatchIndex = lIdx
+        markedLocal.add(lIdx)
+      }
+    } else if (inGlobal) {
+      kind = 'global'
+    }
+
+    chunks.push({ text: text.slice(start, end), kind, localMatchIndex })
+  }
+
+  return { chunks, localMatchCount: localMatches.length }
+}
+
+/**
+ * Body 区内独立搜索框（与全局搜索完全解耦，天蓝色高亮）
+ */
+function BodySearchBar({
+  value,
+  onChange,
+  matchCount,
+  activeIndex,
+  onPrev,
+  onNext
+}: {
+  value: string
+  onChange: (next: string) => void
+  matchCount: number
+  activeIndex: number
+  onPrev: () => void
+  onNext: () => void
+}): React.JSX.Element {
+  const hasQuery = value.trim().length > 0
+
+  return (
+    <div className="flex items-center gap-1 h-7 rounded-md border border-input bg-background px-1.5 min-w-[150px] max-w-[260px] flex-1 focus-within:ring-1 focus-within:ring-purple-500/70">
+      <Search className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && matchCount > 0) {
+            e.preventDefault()
+            if (e.shiftKey) onPrev()
+            else onNext()
+          } else if (e.key === 'Escape' && value) {
+            e.preventDefault()
+            onChange('')
+          }
+        }}
+        placeholder="Body 内搜索..."
+        aria-label="在 Body 内搜索"
+        className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
+      />
+      {hasQuery && (
+        <>
+          <span
+            className={cn(
+              'shrink-0 text-xs font-mono tabular-nums px-0.5',
+              matchCount > 0 ? 'text-purple-600 dark:text-purple-400' : 'text-muted-foreground/70'
+            )}
+          >
+            {matchCount > 0 ? `${activeIndex + 1}/${matchCount}` : '0/0'}
+          </span>
+          <button
+            type="button"
+            disabled={matchCount === 0}
+            onClick={onPrev}
+            title="上一个匹配 (Shift+Enter)"
+            aria-label="上一个匹配"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-accent disabled:opacity-35"
+          >
+            <ChevronUp className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            disabled={matchCount === 0}
+            onClick={onNext}
+            title="下一个匹配 (Enter)"
+            aria-label="下一个匹配"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-accent disabled:opacity-35"
+          >
+            <ChevronDown className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            title="清空 Body 搜索"
+            aria-label="清空 Body 搜索"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 支持全局搜索（明黄）与 Body 内独立搜索（天蓝）双层高亮的代码视图
+ */
+function HighlightedBodyPre({
+  content,
+  globalQuery,
+  isRegexMode,
+  localQuery,
+  activeLocalIndex
+}: {
+  content: string
+  globalQuery: string
+  isRegexMode: boolean
+  localQuery: string
+  activeLocalIndex: number
+}): React.JSX.Element {
+  const activeMatchRef = useRef<HTMLSpanElement | null>(null)
+  const { chunks } = useMemo(
+    () => buildDualHighlightChunks(content, globalQuery, isRegexMode, localQuery, activeLocalIndex),
+    [content, globalQuery, isRegexMode, localQuery, activeLocalIndex]
+  )
+
+  useEffect(() => {
+    if (localQuery.trim() && activeMatchRef.current) {
+      activeMatchRef.current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [localQuery, activeLocalIndex, content])
+
+  return (
+    <pre
+      className="p-3 bg-card text-xs font-mono break-words whitespace-pre-wrap max-w-full max-h-[480px] overflow-auto leading-relaxed"
+      style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
+    >
+      <code className="break-words whitespace-pre-wrap" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+        {chunks.map((chunk, index) => {
+          if (chunk.kind === 'local-active') {
+            return (
+              <span
+                key={index}
+                ref={chunk.localMatchIndex === activeLocalIndex ? activeMatchRef : undefined}
+                className="bg-purple-600 text-white font-semibold rounded-[2px] ring-1 ring-purple-400"
+              >
+                {chunk.text}
+              </span>
+            )
+          }
+          if (chunk.kind === 'local') {
+            return (
+              <span
+                key={index}
+                className="bg-purple-500/25 text-purple-950 dark:bg-purple-400/30 dark:text-purple-100 rounded-[2px]"
+              >
+                {chunk.text}
+              </span>
+            )
+          }
+          if (chunk.kind === 'global') {
+            return (
+              <span key={index} className="bg-yellow-400 text-yellow-900 font-semibold">
+                {chunk.text}
+              </span>
+            )
+          }
+          return <React.Fragment key={index}>{chunk.text}</React.Fragment>
+        })}
+      </code>
+    </pre>
+  )
+}
+
 const jsonViewerTheme = EditorView.theme({
   '&': {
     width: '100%',
     maxWidth: '100%',
     minWidth: '0',
     overflow: 'hidden',
-    fontSize: '12px'
+    fontSize: '12px',
+    fontFamily: MONO_FONT_FAMILY
   },
   '.cm-editor': {
     width: '100%',
@@ -335,20 +645,102 @@ const jsonViewerTheme = EditorView.theme({
   '& .cm-scroller': {
     maxWidth: '100%',
     maxHeight: '480px',
-    overflowX: 'auto',
-    overflowY: 'auto'
+    overflowX: 'hidden',
+    overflowY: 'auto',
+    fontFamily: MONO_FONT_FAMILY,
+    lineHeight: '1.5'
   },
   '& .cm-content': {
-    width: 'fit-content',
-    minWidth: '100%'
+    width: '100%',
+    minWidth: '0',
+    fontFamily: MONO_FONT_FAMILY
+  },
+  '& .cm-gutters': {
+    fontFamily: MONO_FONT_FAMILY
   },
   '& .cm-line': {
-    whiteSpace: 'pre'
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    overflowWrap: 'anywhere'
+  },
+  '.cm-global-search-match': {
+    backgroundColor: '#facc15',
+    color: '#713f12',
+    fontWeight: '600',
+    borderRadius: '2px'
+  },
+  '.cm-local-search-match': {
+    backgroundColor: 'rgba(168, 85, 247, 0.28)',
+    borderRadius: '2px'
+  },
+  '.cm-local-search-active': {
+    backgroundColor: '#9333ea',
+    color: '#ffffff',
+    fontWeight: '600',
+    borderRadius: '2px',
+    boxShadow: '0 0 0 1px #c084fc'
   }
 })
 
+const globalSearchMark = Decoration.mark({ class: 'cm-global-search-match' })
+const localSearchMark = Decoration.mark({ class: 'cm-local-search-match' })
+const localSearchActiveMark = Decoration.mark({ class: 'cm-local-search-active' })
+
+function buildCodeMirrorSearchHighlightExtension(
+  globalQuery: string,
+  isRegexMode: boolean,
+  localQuery: string,
+  activeLocalIndex: number
+): Extension {
+  const hasGlobal = Boolean(globalQuery.trim())
+  const hasLocal = Boolean(localQuery.trim())
+  if (!hasGlobal && !hasLocal) return []
+
+  const buildDecorations = (view: EditorView): DecorationSet => {
+    const docText = view.state.doc.toString()
+    const { chunks } = buildDualHighlightChunks(
+      docText,
+      globalQuery,
+      isRegexMode,
+      localQuery,
+      activeLocalIndex
+    )
+    const builder = new RangeSetBuilder<Decoration>()
+    let offset = 0
+    for (const chunk of chunks) {
+      const len = chunk.text.length
+      if (len > 0 && chunk.kind !== 'none') {
+        const mark =
+          chunk.kind === 'local-active'
+            ? localSearchActiveMark
+            : chunk.kind === 'local'
+              ? localSearchMark
+              : globalSearchMark
+        builder.add(offset, offset + len, mark)
+      }
+      offset += len
+    }
+    return builder.finish()
+  }
+
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet
+      constructor(view: EditorView) {
+        this.decorations = buildDecorations(view)
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged) {
+          this.decorations = buildDecorations(update.view)
+        }
+      }
+    },
+    { decorations: (v) => v.decorations }
+  )
+}
+
 /**
- * JSON 响应/请求体：默认格式化，CodeMirror 展示（对齐 Mock）
+ * JSON 响应/请求体：始终使用 CodeMirror 展示（含行号、折叠、自动换行、OpenMono 字体与双层搜索高亮）
  */
 function JsonBodyBlock({
   raw,
@@ -363,15 +755,59 @@ function JsonBodyBlock({
   const [text, setText] = useState(() => formatJSON(raw))
   const [copied, setCopied] = useState(false)
   const [folded, setFolded] = useState(false)
+  const [localQuery, setLocalQuery] = useState(() => searchQuery || '')
+  const [activeLocalIndex, setActiveLocalIndex] = useState(0)
   const editorViewRef = useRef<EditorView | null>(null)
+
+  // 单向同步：顶层搜索关键字变化时同步到 Body 搜索框；Body 内修改不同步回顶层
+  useEffect(() => {
+    setLocalQuery(searchQuery || '')
+  }, [searchQuery])
 
   useEffect(() => {
     setText(formatJSON(raw))
     setFolded(false)
+    setActiveLocalIndex(0)
   }, [raw])
 
-  const extensions = useMemo(() => [json(), jsonViewerTheme, EditorView.editable.of(false)], [])
-  const searching = Boolean(searchQuery?.trim())
+  const displayText = text || '(空)'
+  const localMatches = useMemo(() => {
+    if (!localQuery.trim()) return []
+    return findSearchMatches(displayText, buildSearchRegex(localQuery, false))
+  }, [displayText, localQuery])
+  const localMatchCount = localMatches.length
+
+  useEffect(() => {
+    setActiveLocalIndex(0)
+  }, [localQuery])
+
+  const safeActiveIndex = localMatchCount > 0 ? activeLocalIndex % localMatchCount : 0
+
+  const extensions = useMemo<Extension[]>(
+    () => [
+      json(),
+      jsonViewerTheme,
+      EditorView.lineWrapping,
+      EditorView.editable.of(false),
+      buildCodeMirrorSearchHighlightExtension(
+        searchQuery || '',
+        isRegexMode || false,
+        localQuery,
+        safeActiveIndex
+      )
+    ],
+    [searchQuery, isRegexMode, localQuery, safeActiveIndex]
+  )
+
+  useEffect(() => {
+    const view = editorViewRef.current
+    if (!view || !localQuery.trim() || localMatches.length === 0) return
+    const target = localMatches[safeActiveIndex]
+    if (!target || target.start > view.state.doc.length) return
+    view.dispatch({
+      effects: EditorView.scrollIntoView(target.start, { y: 'center' })
+    })
+  }, [localQuery, safeActiveIndex, localMatches])
 
   const handleToggleFold = (): void => {
     const view = editorViewRef.current
@@ -388,7 +824,6 @@ function JsonBodyBlock({
   const handleFormat = (): void => {
     const next = formatJSON(text)
     if (next === text && !isJSONFormatted(text)) {
-      // 尝试对原始 raw 再格式化一次
       const fromRaw = formatJSON(raw)
       if (fromRaw === raw) {
         toast.error('JSON 格式错误，无法格式化')
@@ -416,25 +851,20 @@ function JsonBodyBlock({
     }
   }
 
-  // 搜索命中时退回可高亮的 pre，内容仍用已格式化文本
-  if (searching) {
-    return (
-      <CodeBlock
-        content={text}
-        language="json"
-        searchQuery={searchQuery}
-        isRegexMode={isRegexMode}
-      />
-    )
-  }
-
   return (
-    <div className="relative w-full max-w-full min-w-0 overflow-hidden space-y-2">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 flex-shrink-0" onClick={() => void handleCopy()} title="复制">
-          {copied ? <Check className="h-3 w-3 text-green-700 dark:text-green-400" /> : <Copy className="h-3 w-3" />}
+    <div className="relative w-full max-w-full min-w-0 overflow-hidden rounded-md border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 flex-shrink-0"
+          onClick={() => void handleCopy()}
+          title="复制"
+          aria-label="复制 Body"
+        >
+          {copied ? <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-400" /> : <Copy className="h-3.5 w-3.5" />}
         </Button>
-        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleFormat}>
+        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={handleFormat}>
           格式化 JSON
         </Button>
         <Button
@@ -443,6 +873,7 @@ function JsonBodyBlock({
           className="h-7 w-7 p-0"
           onClick={handleToggleFold}
           title={folded ? '全部展开' : '全部折叠'}
+          aria-label={folded ? '全部展开' : '全部折叠'}
         >
           {folded ? (
             <ChevronsUpDown className="h-3.5 w-3.5" />
@@ -450,10 +881,18 @@ function JsonBodyBlock({
             <ChevronsDownUp className="h-3.5 w-3.5" />
           )}
         </Button>
+        <BodySearchBar
+          value={localQuery}
+          onChange={setLocalQuery}
+          matchCount={localMatchCount}
+          activeIndex={safeActiveIndex}
+          onPrev={() => setActiveLocalIndex((prev) => (prev - 1 + localMatchCount) % localMatchCount)}
+          onNext={() => setActiveLocalIndex((prev) => (prev + 1) % localMatchCount)}
+        />
       </div>
-      <div className="min-w-0 overflow-hidden rounded-md border bg-muted">
+      <div className="min-w-0 w-full overflow-hidden">
         <CodeMirror
-          value={text || '(空)'}
+          value={displayText}
           height="auto"
           minHeight="80px"
           maxHeight="480px"
@@ -474,7 +913,7 @@ function JsonBodyBlock({
           onCreateEditor={(view) => {
             editorViewRef.current = view
           }}
-          className="w-full max-w-full min-w-0 text-xs"
+          className="w-full max-w-full min-w-0 text-xs font-mono"
         />
       </div>
     </div>
@@ -486,7 +925,6 @@ function JsonBodyBlock({
  */
 function CodeBlock({
   content,
-  language = 'json',
   searchQuery,
   isRegexMode
 }: {
@@ -496,6 +934,13 @@ function CodeBlock({
   isRegexMode?: boolean
 }): React.JSX.Element {
   const [copied, setCopied] = useState(false)
+  const [localQuery, setLocalQuery] = useState(() => searchQuery || '')
+  const [activeLocalIndex, setActiveLocalIndex] = useState(0)
+
+  // 单向同步：顶层搜索关键字变化时同步到 Body 搜索框；Body 内修改不同步回顶层
+  useEffect(() => {
+    setLocalQuery(searchQuery || '')
+  }, [searchQuery])
 
   const handleCopy = async (): Promise<void> => {
     const success = await copyTextToClipboard(content)
@@ -508,39 +953,56 @@ function CodeBlock({
   }
 
   const displayContent = content || '(空)'
+  const localMatchCount = useMemo(() => {
+    if (!localQuery.trim()) return 0
+    return findSearchMatches(displayContent, buildSearchRegex(localQuery, false)).length
+  }, [displayContent, localQuery])
+
+  useEffect(() => {
+    setActiveLocalIndex(0)
+  }, [content, localQuery])
+
+  const safeActiveIndex = localMatchCount > 0 ? activeLocalIndex % localMatchCount : 0
 
   return (
-    <div className="relative w-full max-w-full overflow-hidden">
-      <div className="flex gap-2 items-baseline mb-2">
+    <div className="relative w-full max-w-full min-w-0 overflow-hidden rounded-md border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 w-6 p-0 flex-shrink-0"
-          onClick={handleCopy}
+          className="h-7 w-7 p-0 flex-shrink-0"
+          onClick={() => void handleCopy()}
+          title="复制"
+          aria-label="复制 Body"
         >
           {copied ? (
-            <Check className="h-3 w-3 text-green-700 dark:text-green-400" />
+            <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
           ) : (
-            <Copy className="h-3 w-3" />
+            <Copy className="h-3.5 w-3.5" />
           )}
         </Button>
-        
+        <BodySearchBar
+          value={localQuery}
+          onChange={setLocalQuery}
+          matchCount={localMatchCount}
+          activeIndex={safeActiveIndex}
+          onPrev={() => setActiveLocalIndex((prev) => (prev - 1 + localMatchCount) % localMatchCount)}
+          onNext={() => setActiveLocalIndex((prev) => (prev + 1) % localMatchCount)}
+        />
       </div>
-      <pre className="p-3 bg-secondary/50 rounded-md text-xs font-mono break-words whitespace-pre-wrap max-w-full" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-        <code className="break-words whitespace-pre-wrap" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-          {searchQuery && searchQuery.trim() ? (
-            <HighlightText text={displayContent} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
-          ) : (
-            displayContent
-          )}
-        </code>
-      </pre>
+      <HighlightedBodyPre
+        content={displayContent}
+        globalQuery={searchQuery || ''}
+        isRegexMode={isRegexMode || false}
+        localQuery={localQuery}
+        activeLocalIndex={safeActiveIndex}
+      />
     </div>
   )
 }
 
 /**
- * 键值对列表组件
+ * 键值对列表组件（高密度两列键值表，点击行可复制）
  */
 function KeyValueList({
   data,
@@ -551,22 +1013,54 @@ function KeyValueList({
   searchQuery?: string
   isRegexMode?: boolean
 }): React.JSX.Element {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+
   if (!data || Object.keys(data).length === 0) {
-    return <div className="text-sm text-muted-foreground">(空)</div>
+    return <div className="text-xs text-muted-foreground">(空)</div>
   }
 
   return (
-    <div className="space-y-1">
+    <div className="rounded-md border border-border/60 bg-surface-subtle/30 divide-y divide-border/40 overflow-hidden">
       {Object.entries(data).map(([key, value]) => (
-        <div key={key} className="flex gap-2 text-sm items-baseline">
-          <span className="font-medium text-muted-foreground min-w-[120px] flex-shrink-0">{key}:</span>
-          <span className="font-mono text-xs break-all">
+        <div
+          key={key}
+          className="group flex gap-2.5 px-2.5 py-1.5 text-xs items-start hover:bg-surface-subtle/80 transition-colors"
+        >
+          <span className="font-mono text-muted-foreground w-[132px] flex-shrink-0 break-all leading-5">
+            {searchQuery?.trim() ? (
+              <HighlightText text={key} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
+            ) : (
+              key
+            )}
+          </span>
+          <span className="font-mono text-foreground/90 flex-1 min-w-0 break-all leading-5">
             {searchQuery?.trim() ? (
               <HighlightText text={value} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
             ) : (
               value
             )}
           </span>
+          <button
+            type="button"
+            className="h-5 w-5 shrink-0 inline-flex items-center justify-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-accent hover:text-foreground transition-opacity"
+            title={`复制 ${key}`}
+            aria-label={`复制 ${key}`}
+            onClick={async () => {
+              const ok = await copyTextToClipboard(`${key}: ${value}`)
+              if (ok) {
+                setCopiedKey(key)
+                setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1500)
+              } else {
+                toast.error('复制失败')
+              }
+            }}
+          >
+            {copiedKey === key ? (
+              <Check className="h-3 w-3 text-green-700 dark:text-green-400" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+          </button>
         </div>
       ))}
     </div>
@@ -611,17 +1105,45 @@ function URLQueryParamItem({
 
   return (
     <div
-      className="py-0.5 cursor-pointer rounded-md px-1 -mx-1 hover:bg-secondary/40"
+      className={cn(
+        'px-2.5 py-1.5 cursor-pointer transition-colors',
+        selected ? 'bg-primary/8' : 'hover:bg-surface-subtle/80'
+      )}
       onClick={onSelect}
     >
-      <div className="flex items-baseline gap-2 text-sm">
-        <span className="font-medium text-muted-foreground min-w-fit flex-shrink-0">{paramKey}:</span>
+      <div className="flex items-start gap-2 text-xs min-w-0">
+        <span className="font-mono text-muted-foreground w-[116px] flex-shrink-0 break-all leading-5">
+          {searchQuery?.trim() ? (
+            <HighlightText text={paramKey} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
+          ) : (
+            paramKey
+          )}
+        </span>
+        <div className="min-w-0 flex-1 leading-5">
+          {prettifiedJSON ? (
+            <pre className="text-xs font-mono whitespace-pre-wrap break-words text-foreground/85 bg-card border border-border/50 rounded p-2 overflow-hidden">
+              {searchQuery?.trim() ? (
+                <HighlightText text={prettifiedJSON} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
+              ) : (
+                prettifiedJSON
+              )}
+            </pre>
+          ) : (
+            <span className="font-mono text-xs break-all text-foreground/90">
+              {searchQuery?.trim() ? (
+                <HighlightText text={stringValue} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
+              ) : (
+                stringValue
+              )}
+            </span>
+          )}
+        </div>
         {selected && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-4 w-4 p-0 flex-shrink-0"
+            className="h-5 w-5 p-0 flex-shrink-0"
             onClick={(e) => void handleCopy(e)}
             title={`复制 ${paramKey}=…`}
             aria-label={`复制参数 ${paramKey}`}
@@ -633,25 +1155,6 @@ function URLQueryParamItem({
             )}
           </Button>
         )}
-        <div className="min-w-0 flex-1">
-          {prettifiedJSON ? (
-            <pre className="text-xs font-mono whitespace-pre-wrap break-words text-foreground/80 bg-secondary/50 rounded-md p-2 overflow-hidden">
-              {searchQuery?.trim() ? (
-                <HighlightText text={prettifiedJSON} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
-              ) : (
-                prettifiedJSON
-              )}
-            </pre>
-          ) : (
-            <span className="font-mono text-xs break-all text-foreground/80">
-              {searchQuery?.trim() ? (
-                <HighlightText text={stringValue} searchQuery={searchQuery} isRegexMode={isRegexMode || false} />
-              ) : (
-                stringValue
-              )}
-            </span>
-          )}
-        </div>
       </div>
     </div>
   )
@@ -673,14 +1176,13 @@ function URLQueryParamsSection({
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
 
   if (!params || Object.keys(params).length === 0) {
-    return <div className="text-sm text-muted-foreground">(无参数)</div>
+    return <div className="text-xs text-muted-foreground">(无参数)</div>
   }
 
   return (
     <div
-      className="space-y-2"
+      className="rounded-md border border-border/60 bg-surface-subtle/30 divide-y divide-border/40 overflow-hidden"
       onClick={(e) => {
-        // 点空白处取消选中
         if (e.target === e.currentTarget) setSelectedKey(null)
       }}
     >
@@ -716,16 +1218,68 @@ export function NetworkRequestDetail({
     favoriteKey ? s.favorites.includes(favoriteKey) : false
   )
 
-  const detailToolbar = (
-    <div className="flex items-center gap-1 px-2 py-1 border-b border-border shrink-0">
-      <span className="text-xs font-medium text-muted-foreground flex-1">响应详情</span>
+  const [urlExpanded, setUrlExpanded] = useState<boolean>(loadUrlExpanded)
+  const [isUrlOverflow, setIsUrlOverflow] = useState(false)
+  const urlTextRef = useRef<HTMLSpanElement | null>(null)
+
+  useEffect(() => {
+    const onSync = (e: Event): void => {
+      const detail = (e as CustomEvent<boolean>).detail
+      if (typeof detail === 'boolean') setUrlExpanded(detail)
+    }
+    window.addEventListener(URL_EXPANDED_EVENT, onSync)
+    return () => window.removeEventListener(URL_EXPANDED_EVENT, onSync)
+  }, [])
+
+  const fullURL = request
+    ? buildFullURL(request.baseURL, request.fullUrl || request.url, request.requestParams)
+    : ''
+
+  useLayoutEffect(() => {
+    const el = urlTextRef.current
+    if (!el || !fullURL) {
+      setIsUrlOverflow(false)
+      return
+    }
+    const measure = (): void => {
+      if (urlExpanded) {
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 20
+        setIsUrlOverflow(el.scrollHeight > lineHeight * 1.4)
+      } else {
+        setIsUrlOverflow(el.scrollWidth > el.clientWidth + 1)
+      }
+    }
+    measure()
+    const rafId = requestAnimationFrame(measure)
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => {
+      cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [fullURL, urlExpanded])
+
+  const handleToggleUrlExpanded = (): void => {
+    const next = !urlExpanded
+    setUrlExpanded(next)
+    saveUrlExpanded(next)
+  }
+
+  const durationMs =
+    request?.extra && request.extra.reqTime > 0 && request.extra.respTime > 0
+      ? request.extra.respTime - request.extra.reqTime
+      : null
+
+  const headerActions = (
+    <div className="flex items-center gap-0.5 shrink-0">
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="h-7 w-7"
+        className="h-7 w-7 shrink-0"
         disabled={!request || !favoriteKey}
         title={isFav ? '取消收藏' : '收藏（保留到第一个 & 前）'}
+        aria-label={isFav ? '取消收藏' : '收藏请求'}
         onClick={() => {
           if (!request) return
           toggleFavorite(request)
@@ -734,7 +1288,15 @@ export function NetworkRequestDetail({
         <Star className={cn('h-3.5 w-3.5', isFav && 'fill-amber-500 text-amber-500')} />
       </Button>
       {onCollapsePanel && (
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="折叠详情" onClick={onCollapsePanel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          title="折叠详情"
+          aria-label="折叠详情面板"
+          onClick={onCollapsePanel}
+        >
           <PanelRightClose className="h-3.5 w-3.5" />
         </Button>
       )}
@@ -744,10 +1306,19 @@ export function NetworkRequestDetail({
   if (!request) {
     return (
       <div className="h-full min-h-0 flex flex-col overflow-hidden">
-        {detailToolbar}
-        <div className="flex flex-1 items-center justify-center text-muted-foreground">
-          <div className="text-center">
-            <p className="text-sm">请选择一个请求查看详情</p>
+        <div className="flex items-center justify-between gap-2 px-3 h-9 border-b border-border bg-surface-subtle/70 shrink-0">
+          <span className="text-xs font-medium text-muted-foreground truncate">响应详情</span>
+          {headerActions}
+        </div>
+        <div className="flex flex-1 items-center justify-center p-6 text-muted-foreground">
+          <div className="flex flex-col items-center gap-2 text-center max-w-[240px]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-subtle border border-border/60 text-muted-foreground">
+              <FileSearch className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <p className="text-ui font-medium text-foreground/80">选择一条请求查看详情</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              支持查看请求头、查询参数、格式化 JSON 及 Body 内独立搜索
+            </p>
           </div>
         </div>
       </div>
@@ -756,12 +1327,6 @@ export function NetworkRequestDetail({
 
   const requestKey = getNetworkRequestKey(request)
   const matchInfo = searchMatches.get(requestKey)
-  const hasURLMatch = matchInfo?.urlMatch || false
-  const hasRequestBodyMatch = matchInfo?.requestBodyMatch || false
-  const hasResponseBodyMatch = matchInfo?.responseBodyMatch || false
-  const hasRequestHeadersMatch = matchInfo?.requestHeadersMatch || false
-  const hasRequestParamsMatch = matchInfo?.requestParamsMatch || false
-  const hasRequestTabMatch = hasURLMatch || hasRequestBodyMatch || hasRequestHeadersMatch || hasRequestParamsMatch
 
   // 获取有效的 query parameters：优先使用 requestParams，fallback 到 URL 解析
   const fullURLForParams = buildFullURL(request.baseURL, request.fullUrl || request.url, undefined)
@@ -770,129 +1335,233 @@ export function NetworkRequestDetail({
     ? request.requestParams
     : (Object.keys(urlParsedParams).length > 0 ? urlParsedParams : undefined)
 
+  // 实时计算各折叠区是否命中顶层搜索（涵盖 URL / Overview / Query / Headers / Body 的 key 与 value）
+  const globalRegex = searchQuery.trim() ? buildSearchRegex(searchQuery, isRegexMode) : null
+  const textMatchesGlobal = (val: string | number | undefined | null): boolean => {
+    if (!globalRegex || val === undefined || val === null) return false
+    return findSearchMatches(String(val), globalRegex).length > 0
+  }
+  const recordMatchesGlobal = (rec: Record<string, unknown> | undefined): boolean => {
+    if (!globalRegex || !rec) return false
+    for (const [k, v] of Object.entries(rec)) {
+      if (textMatchesGlobal(k) || textMatchesGlobal(typeof v === 'string' ? v : JSON.stringify(v))) {
+        return true
+      }
+    }
+    return false
+  }
+
+  const hasReqOverviewMatch =
+    Boolean(matchInfo?.urlMatch) ||
+    textMatchesGlobal(fullURL) ||
+    textMatchesGlobal(request.method) ||
+    textMatchesGlobal(request.extra?.id) ||
+    textMatchesGlobal(request.extra?.uid)
+  const hasQueryParamsMatch =
+    Boolean(matchInfo?.requestParamsMatch) || recordMatchesGlobal(effectiveParams)
+  const hasReqHeadersMatch =
+    Boolean(matchInfo?.requestHeadersMatch) || recordMatchesGlobal(request.requestHeaders)
+  const hasReqBodyMatch =
+    Boolean(matchInfo?.requestBodyMatch) || textMatchesGlobal(request.requestBody)
+
+  const hasRespOverviewMatch =
+    textMatchesGlobal(request.statusCode) || textMatchesGlobal(request.extra?.networkError)
+  const hasRespHeadersMatch =
+    Boolean(matchInfo?.responseHeadersMatch) || recordMatchesGlobal(request.responseHeaders)
+  const hasRespBodyMatch =
+    Boolean(matchInfo?.responseBodyMatch) || textMatchesGlobal(request.responseBody)
+
+  const hasRequestTabMatch =
+    hasReqOverviewMatch || hasQueryParamsMatch || hasReqHeadersMatch || hasReqBodyMatch
+  const hasResponseTabMatch =
+    hasRespOverviewMatch || hasRespHeadersMatch || hasRespBodyMatch
+
   return (
-    <div className="h-full min-h-0 flex flex-col overflow-hidden">
-      {detailToolbar}
-      <Tabs defaultValue="request" className="w-full flex-1 min-h-0 flex flex-col">
-        <TabsList className="w-full flex-shrink-0">
-          <TabsTrigger value="request" className="flex-1 flex items-center justify-center gap-2">
-            请求
-            {hasRequestTabMatch && (
-              <span className="w-2 h-2 bg-red-500 rounded-full" />
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="response" className="flex-1 flex items-center justify-center gap-2">
-            响应
-            {hasResponseBodyMatch && (
-              <span className="w-2 h-2 bg-red-500 rounded-full" />
-            )}
-          </TabsTrigger>
-        </TabsList>
-        
-        <ScrollArea className="flex-1 min-h-0">
+    <div className="h-full min-h-0 min-w-0 flex flex-col overflow-hidden">
+      <Tabs defaultValue="request" className="w-full min-w-0 flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-2.5 h-9 flex-shrink-0 bg-surface-subtle/70">
+          <TabsList className="h-9 bg-transparent p-0 gap-2 rounded-none">
+            <TabsTrigger
+              value="request"
+              className="relative h-9 min-w-[76px] rounded-none px-3.5 py-0 text-xs font-medium text-muted-foreground shadow-none bg-transparent data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-transparent data-[state=active]:after:bg-primary flex items-center justify-center gap-1.5"
+            >
+              请求
+              {hasRequestTabMatch && (
+                <span className="h-1.5 w-1.5 bg-amber-500 rounded-full" />
+              )}
+            </TabsTrigger>
+            <TabsTrigger
+              value="response"
+              className="relative h-9 min-w-[76px] rounded-none px-3.5 py-0 text-xs font-medium text-muted-foreground shadow-none bg-transparent data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-transparent data-[state=active]:after:bg-primary flex items-center justify-center gap-1.5"
+            >
+              响应
+              {hasResponseTabMatch && (
+                <span className="h-1.5 w-1.5 bg-amber-500 rounded-full" />
+              )}
+            </TabsTrigger>
+          </TabsList>
+          {headerActions}
+        </div>
+
+        {/* 用原生 overflow-y-auto 替代 Radix ScrollArea（避免内部 display:table 撑开水平宽度导致截断/换行失效） */}
+        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
         
         {/* 请求内容 */}
-        <TabsContent value="request" className="mt-2 space-y-0">
+        <TabsContent value="request" className="mt-0 space-y-0 min-w-0">
           {/* Overview */}
-          <CollapsibleSection 
-            title="Overview" 
-            defaultOpen={true}
-          >
-            <div className="space-y-2 text-sm">
-              <div className="flex gap-2 items-baseline">
-                <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Method:</span>
-                <span className="font-mono">{request.method}</span>
-              </div>
-              {/* URL with copy button on the left */}
-              <div className="flex gap-2 text-sm items-baseline min-w-0">
-                <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">URL:</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-4 w-4 p-0 flex-shrink-0"
-                  onClick={async () => {
-                    const fullURL = buildFullURL(request.baseURL, request.fullUrl || request.url, request.requestParams)
-                    const success = await copyTextToClipboard(fullURL)
-                    if (success) {
-                      toast.success('已复制完整 URL')
-                    } else {
-                      toast.error('复制失败')
-                    }
-                  }}
-                  title="复制完整 URL"
+          <CollapsibleSection title="Overview" hasMatch={hasReqOverviewMatch} defaultOpen={true}>
+            <div className="space-y-2 text-xs min-w-0">
+              {/* 独立 URL 地址条：操作图标在左，长 URL 末尾自动展示展开/收起 */}
+              <div className="flex items-start gap-1.5 min-w-0 w-full rounded-md border border-border/60 bg-surface-subtle/50 px-2 py-1.5">
+                <div className="flex items-center gap-0.5 flex-shrink-0 h-5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 w-5 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
+                    onClick={async () => {
+                      const success = await copyTextToClipboard(fullURL)
+                      if (success) {
+                        toast.success('已复制完整 URL')
+                      } else {
+                        toast.error('复制失败')
+                      }
+                    }}
+                    title="复制完整 URL"
+                    aria-label="复制完整 URL"
+                  >
+                    <Copy className="h-3 w-3" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 w-5 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
+                    title="网页看看（应用内打开）"
+                    aria-label="在网页看看中打开 URL"
+                    onClick={() => {
+                      void openWebPeek(fullURL)
+                    }}
+                  >
+                    <Globe className="h-3 w-3" />
+                  </Button>
+                </div>
+                <span
+                  ref={urlTextRef}
+                  className={cn(
+                    'block font-mono text-xs text-foreground/90 flex-1 min-w-0 leading-5',
+                    urlExpanded
+                      ? 'break-all whitespace-pre-wrap'
+                      : 'truncate whitespace-nowrap'
+                  )}
                 >
-                  <Copy className="h-3 w-3" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-4 w-4 p-0 flex-shrink-0"
-                  title="网页看看（应用内打开）"
-                  onClick={() => {
-                    const fullURL = buildFullURL(request.baseURL, request.fullUrl || request.url, request.requestParams)
-                    void openWebPeek(fullURL)
-                  }}
-                >
-                  <Globe className="h-3 w-3" />
-                </Button>
-                <span 
-                  className="font-mono text-xs text-foreground/80 flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
-                >
-                  {searchQuery.trim() && matchInfo?.urlMatch ? (
+                  {searchQuery.trim() ? (
                     <HighlightText
-                      text={buildFullURL(request.baseURL, request.fullUrl || request.url, request.requestParams)}
+                      text={fullURL}
                       searchQuery={searchQuery}
                       isRegexMode={isRegexMode}
                     />
                   ) : (
-                    buildFullURL(request.baseURL, request.fullUrl || request.url, request.requestParams)
+                    fullURL
                   )}
                 </span>
+                {isUrlOverflow && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 w-5 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
+                    onClick={handleToggleUrlExpanded}
+                    title={urlExpanded ? '收起 URL' : '展开完整 URL'}
+                    aria-label={urlExpanded ? '收起 URL' : '展开完整 URL'}
+                  >
+                    {urlExpanded ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                )}
               </div>
-              <div className="flex gap-2 items-baseline">
-                <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Time:</span>
-                <span className="font-mono text-xs">{formatTimestamp(request.timestamp)}</span>
+
+              <div className="grid grid-cols-1 gap-1 pt-0.5 min-w-0">
+                <div className="flex gap-2 items-center min-w-0">
+                  <span className="text-muted-foreground w-[88px] flex-shrink-0">Method</span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-mono font-semibold leading-none',
+                      getMethodBadgeClass(request.method)
+                    )}
+                  >
+                    {searchQuery.trim() ? (
+                      <HighlightText text={request.method} searchQuery={searchQuery} isRegexMode={isRegexMode} />
+                    ) : (
+                      request.method
+                    )}
+                  </span>
+                </div>
+                <div className="flex gap-2 items-baseline min-w-0">
+                  <span className="text-muted-foreground w-[88px] flex-shrink-0">Time</span>
+                  <span className="font-mono text-xs tabular-nums text-foreground/90">
+                    {formatTimestamp(request.timestamp)}
+                  </span>
+                </div>
+                {request.extra && (
+                  <>
+                    <div className="flex gap-2 items-baseline min-w-0">
+                      <span className="text-muted-foreground w-[88px] flex-shrink-0">Request ID</span>
+                      <span className="font-mono text-xs break-all min-w-0 text-foreground/90">{request.extra.id}</span>
+                    </div>
+                    {request.extra.uid && (
+                      <div className="flex gap-2 items-baseline min-w-0">
+                        <span className="text-muted-foreground w-[88px] flex-shrink-0">UID</span>
+                        <span className="font-mono text-xs break-all min-w-0 text-foreground/90">{request.extra.uid}</span>
+                      </div>
+                    )}
+                    {request.extra.reqTime > 0 && (
+                      <div className="flex gap-2 items-baseline min-w-0">
+                        <span className="text-muted-foreground w-[88px] flex-shrink-0">Request Time</span>
+                        <span className="font-mono text-xs tabular-nums text-foreground/90">
+                          {formatTimestamp(request.extra.reqTime)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
-              {request.extra && (
-                <>
-                  <div className="flex gap-2 items-baseline">
-                    <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Request ID:</span>
-                    <span className="font-mono text-xs">{request.extra.id}</span>
-                  </div>
-                  {request.extra.uid && (
-                    <div className="flex gap-2 items-baseline">
-                      <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">UID:</span>
-                      <span className="font-mono text-xs">{request.extra.uid}</span>
-                    </div>
-                  )}
-                  {request.extra.reqTime > 0 && (
-                    <div className="flex gap-2 items-baseline">
-                      <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Request Time:</span>
-                      <span className="font-mono text-xs">{formatTimestamp(request.extra.reqTime)}</span>
-                    </div>
-                  )}
-                </>
-              )}
             </div>
           </CollapsibleSection>
 
           {/* URL Query Parameters */}
           {effectiveParams && (
-            <CollapsibleSection title="URL Query Parameters" defaultOpen={true}>
+            <CollapsibleSection
+              title="URL Query Parameters"
+              meta={Object.keys(effectiveParams).length}
+              hasMatch={hasQueryParamsMatch}
+              defaultOpen={true}
+            >
               <URLQueryParamsSection params={effectiveParams} searchQuery={searchQuery} isRegexMode={isRegexMode} />
             </CollapsibleSection>
           )}
 
           {/* Request Headers */}
           {request.requestHeaders && (
-            <CollapsibleSection title="Request Headers" defaultOpen={false}>
+            <CollapsibleSection
+              title="Request Headers"
+              meta={Object.keys(request.requestHeaders).length}
+              hasMatch={hasReqHeadersMatch}
+              defaultOpen={false}
+            >
               <KeyValueList data={request.requestHeaders} searchQuery={searchQuery} isRegexMode={isRegexMode} />
             </CollapsibleSection>
           )}
 
           {/* Request Body */}
           {request.requestBody && (
-            <CollapsibleSection title="Body" defaultOpen={true}>
+            <CollapsibleSection
+              title="Body"
+              meta={formatByteSize(request.requestBody)}
+              hasMatch={hasReqBodyMatch}
+              defaultOpen={true}
+            >
               {looksLikeJSON(request.requestBody) ? (
                 <JsonBodyBlock
                   raw={request.requestBody}
@@ -911,39 +1580,58 @@ export function NetworkRequestDetail({
         </TabsContent>
 
         {/* 响应内容 */}
-        <TabsContent value="response" className="mt-2 space-y-0">
+        <TabsContent value="response" className="mt-0 space-y-0 min-w-0">
           {/* Overview */}
-          <CollapsibleSection title="Overview" defaultOpen={true}>
-            <div className="space-y-2 text-sm">
+          <CollapsibleSection title="Overview" hasMatch={hasRespOverviewMatch} defaultOpen={true}>
+            <div className="grid grid-cols-1 gap-1.5 text-xs min-w-0">
               {request.statusCode && (
-                <div className="flex gap-2 items-baseline">
-                  <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Status:</span>
-                  <span className="font-mono">{request.statusCode}</span>
+                <div className="flex gap-2 items-center min-w-0">
+                  <span className="text-muted-foreground w-[88px] flex-shrink-0">Status</span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-mono font-semibold tabular-nums leading-none',
+                      getStatusBadgeClass(request.statusCode)
+                    )}
+                  >
+                    {searchQuery.trim() ? (
+                      <HighlightText text={String(request.statusCode)} searchQuery={searchQuery} isRegexMode={isRegexMode} />
+                    ) : (
+                      request.statusCode
+                    )}
+                  </span>
                 </div>
               )}
               {request.extra?.networkError && (
-                <div className="flex gap-2 items-baseline">
-                  <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Error:</span>
-                  <span className="min-w-0 break-all font-mono text-xs">{request.extra.networkError}</span>
+                <div className="flex gap-2 items-baseline min-w-0">
+                  <span className="text-muted-foreground w-[88px] flex-shrink-0">Error</span>
+                  <span className="min-w-0 break-all font-mono text-xs text-destructive">
+                    {searchQuery.trim() ? (
+                      <HighlightText text={request.extra.networkError} searchQuery={searchQuery} isRegexMode={isRegexMode} />
+                    ) : (
+                      request.extra.networkError
+                    )}
+                  </span>
                 </div>
               )}
-              <div className="flex gap-2 items-baseline">
-                <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Time:</span>
-                <span className="font-mono text-xs">{formatTimestamp(request.timestamp)}</span>
+              <div className="flex gap-2 items-baseline min-w-0">
+                <span className="text-muted-foreground w-[88px] flex-shrink-0">Time</span>
+                <span className="font-mono text-xs tabular-nums text-foreground/90">{formatTimestamp(request.timestamp)}</span>
               </div>
               {request.extra && (
                 <>
                   {request.extra.respTime > 0 && (
-                    <div className="flex gap-2 items-baseline">
-                      <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Response Time:</span>
-                      <span className="font-mono text-xs">{formatTimestamp(request.extra.respTime)}</span>
+                    <div className="flex gap-2 items-baseline min-w-0">
+                      <span className="text-muted-foreground w-[88px] flex-shrink-0">Response Time</span>
+                      <span className="font-mono text-xs tabular-nums text-foreground/90">
+                        {formatTimestamp(request.extra.respTime)}
+                      </span>
                     </div>
                   )}
-                  {request.extra.reqTime > 0 && request.extra.respTime > 0 && (
-                    <div className="flex gap-2 items-baseline">
-                      <span className="font-medium text-muted-foreground min-w-[100px] flex-shrink-0">Duration:</span>
-                      <span className="font-mono text-xs">
-                        {request.extra.respTime - request.extra.reqTime}ms
+                  {durationMs !== null && (
+                    <div className="flex gap-2 items-baseline min-w-0">
+                      <span className="text-muted-foreground w-[88px] flex-shrink-0">Duration</span>
+                      <span className="font-mono text-xs tabular-nums text-foreground/90">
+                        {durationMs}ms
                       </span>
                     </div>
                   )}
@@ -954,14 +1642,24 @@ export function NetworkRequestDetail({
 
           {/* Response Headers */}
           {request.responseHeaders && (
-            <CollapsibleSection title="Response Headers" defaultOpen={false}>
-              <KeyValueList data={request.responseHeaders} />
+            <CollapsibleSection
+              title="Response Headers"
+              meta={Object.keys(request.responseHeaders).length}
+              hasMatch={hasRespHeadersMatch}
+              defaultOpen={false}
+            >
+              <KeyValueList data={request.responseHeaders} searchQuery={searchQuery} isRegexMode={isRegexMode} />
             </CollapsibleSection>
           )}
 
           {/* Response Body */}
           {request.responseBody && (
-            <CollapsibleSection title="Body" defaultOpen={true}>
+            <CollapsibleSection
+              title="Body"
+              meta={formatByteSize(request.responseBody)}
+              hasMatch={hasRespBodyMatch}
+              defaultOpen={true}
+            >
               {request.responseBody.startsWith('data:image/') ? (
                 <div className="space-y-2">
                   <img
@@ -991,7 +1689,7 @@ export function NetworkRequestDetail({
             </CollapsibleSection>
           )}
         </TabsContent>
-        </ScrollArea>
+        </div>
       </Tabs>
     </div>
   )
