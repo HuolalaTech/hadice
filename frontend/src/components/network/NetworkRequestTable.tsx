@@ -490,14 +490,9 @@ const MemoizedRow = React.memo(function MemoizedRow({
   const hasOtherActions = !!(onExportRequest || onDeleteRequest || onMockRequest || extractedOk)
 
   const canMockRequest = rowData.captureSource === 'Dart' ? undefined : onMockRequest
-  // mock 行：左侧色条 + 淡底 + URL 着色，和普通请求一眼可分
-  const rowTone = rowData.isMock
-    ? rowData.isSelected
-      ? 'bg-red-500/15 border-l-2 border-l-red-500 hover:bg-red-500/20'
-      : 'bg-red-500/10 border-l-2 border-l-red-500/80 hover:bg-red-500/15'
-    : rowData.isSelected
-      ? 'bg-primary/10'
-      : 'hover:bg-secondary/30'
+  const rowTone = rowData.isSelected
+    ? 'bg-primary/10'
+    : 'hover:bg-secondary/30'
 
   const favoriteStarButton = (
     <button
@@ -537,18 +532,13 @@ const MemoizedRow = React.memo(function MemoizedRow({
         <div className="min-w-0 flex flex-col justify-center leading-tight overflow-hidden">
           <div className="flex items-start gap-1.5 min-w-0">
             <div
-              className={`min-w-0 flex-1 text-xs font-mono line-clamp-2 break-all ${rowData.isMock ? 'text-red-700 dark:text-red-300' : ''}`}
+              className="min-w-0 flex-1 text-xs font-mono line-clamp-2 break-all"
               title={fullUrl}
             >
               {trimmedQuery && rowData.urlMatch
                 ? <HighlightText text={displayUrl} searchQuery={searchQuery} isRegexMode={isRegexMode} />
                 : displayUrl}
             </div>
-            {rowData.isMock && (
-              <span className="shrink-0 mt-0.5 text-[10px] px-1 py-0 rounded border border-red-500 bg-red-500/15 text-red-600 dark:text-red-400 font-medium">
-                mock
-              </span>
-            )}
             {favoriteStarButton}
           </div>
           <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
@@ -556,6 +546,11 @@ const MemoizedRow = React.memo(function MemoizedRow({
             <span className="text-[10px] text-muted-foreground">{rowData.formattedTimestamp}</span>
             {rowData.statusCode != null && (
               <span className={`text-[10px] px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
+            )}
+            {rowData.isMock && (
+              <span className="shrink-0 text-[10px] px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
+                mock
+              </span>
             )}
             {rowData.captureSource && (
               <span className="text-[10px] px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
@@ -579,24 +574,24 @@ const MemoizedRow = React.memo(function MemoizedRow({
           <div className="min-w-0 flex flex-col justify-center leading-tight overflow-hidden">
             <div className="flex items-start gap-1.5 min-w-0">
               <div
-                className={`min-w-0 flex-1 text-xs font-mono line-clamp-2 break-all ${rowData.isMock ? 'text-red-700 dark:text-red-300' : ''}`}
+                className="min-w-0 flex-1 text-xs font-mono line-clamp-2 break-all"
                 title={fullUrl}
               >
                 {trimmedQuery && rowData.urlMatch
                   ? <HighlightText text={displayUrl} searchQuery={searchQuery} isRegexMode={isRegexMode} />
                   : displayUrl}
               </div>
-              {rowData.isMock && (
-                <span className="shrink-0 mt-0.5 text-[10px] px-1 py-0 rounded border border-red-500 bg-red-500/15 text-red-600 dark:text-red-400 font-medium">
-                  mock
-                </span>
-              )}
               {favoriteStarButton}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
               <span className="text-[10px] text-muted-foreground">{rowData.formattedTimestamp}</span>
               {rowData.statusCode != null && (
                 <span className={`text-[10px] px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
+              )}
+              {rowData.isMock && (
+                <span className="shrink-0 text-[10px] px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
+                  mock
+                </span>
               )}
               {rowData.captureSource && (
                 <span className="text-[10px] px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
@@ -1110,7 +1105,7 @@ export function NetworkRequestTable({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchQueryChange(e.target.value)}
-                placeholder={isRegexMode ? '正则搜索 URL / Header / Body...' : '搜索关键字（空格/逗号分隔取并集）...'}
+                placeholder={isRegexMode ? '正则搜索URL / Header / Body' : '搜索URL / Header / Body关键字（空格/逗号分隔多个）'}
                 style={
                   theme === 'dark'
                     ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }

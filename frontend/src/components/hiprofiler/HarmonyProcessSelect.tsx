@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
-import { ChevronDown, Search, Loader2 } from 'lucide-react'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { ChevronDown, Search, Loader2, RefreshCw } from 'lucide-react'
 import type { HarmonyDebuggableApp } from '@/types/hdc'
 import { networkCaptureAPI } from '@/lib/hdc-api/network-capture'
 import { reconcileHarmonyCaptureApp } from '@/lib/capture-selected-app'
@@ -26,19 +25,24 @@ export const HarmonyProcessSelect = forwardRef<HarmonyProcessSelectHandle, Harmo
 ) {
   const [apps, setApps] = useState<HarmonyDebuggableApp[]>([])
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [listFetched, setListFetched] = useState(false)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const appsRef = useRef(apps)
+  const fetchSeqRef = useRef(0)
   appsRef.current = apps
 
   const fetchApps = useCallback(async (): Promise<HarmonyDebuggableApp[]> => {
     if (!deviceId) return []
+    const seq = ++fetchSeqRef.current
     if (appsRef.current.length === 0) setLoading(true)
+    setRefreshing(true)
     try {
       const result = await networkCaptureAPI.GetHiProfilerApps(deviceId)
+      if (seq !== fetchSeqRef.current) return appsRef.current
       const list = result || []
       setApps(list)
       setHarmonyProcessListCache(deviceId, list)
@@ -47,7 +51,10 @@ export const HarmonyProcessSelect = forwardRef<HarmonyProcessSelectHandle, Harmo
     } catch {
       return appsRef.current
     } finally {
-      setLoading(false)
+      if (seq === fetchSeqRef.current) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }, [deviceId])
 
@@ -133,15 +140,15 @@ export const HarmonyProcessSelect = forwardRef<HarmonyProcessSelectHandle, Harmo
         } ${!value ? 'text-muted-foreground' : ''}`}
       >
         <span className="truncate flex-1 text-left">{displayText}</span>
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin flex-shrink-0" />
+        {loading || refreshing ? (
+          <Loader2 className="h-4 w-4 animate-spin flex-shrink-0 text-muted-foreground" />
         ) : (
           <ChevronDown className="h-4 w-4 flex-shrink-0 opacity-50" />
         )}
       </button>
 
       {open && !disabled && (
-        <div className="absolute top-full left-0 mt-1 w-[360px] bg-popover border rounded-md shadow-lg z-50">
+        <div className="absolute top-full right-0 mt-1 w-[360px] bg-popover border rounded-md shadow-lg z-50">
           <div className="flex items-center gap-2 p-2 border-b">
             <Search className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             <input
@@ -152,9 +159,19 @@ export const HarmonyProcessSelect = forwardRef<HarmonyProcessSelectHandle, Harmo
               onChange={(e) => setSearch(e.target.value)}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
+            <button
+              type="button"
+              onClick={() => void fetchApps()}
+              disabled={refreshing}
+              className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              title="刷新进程列表"
+              aria-label="刷新进程列表"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
 
-          <ScrollArea className="max-h-[300px]">
+          <div className="max-h-[300px] overflow-y-auto">
             {loading && apps.length === 0 ? (
               <div className="flex items-center justify-center h-24 text-muted-foreground text-sm">
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -170,7 +187,7 @@ export const HarmonyProcessSelect = forwardRef<HarmonyProcessSelectHandle, Harmo
                   const isSelected = value?.bundleName === app.bundleName && value?.pid === app.pid
                   return (
                     <div
-                      key={`${app.bundleName}-${app.pid}`}
+                      key={`${app.bundleName}-${app.processName}-${app.pid}`}
                       className={`px-3 py-2 cursor-pointer transition-colors ${
                         isSelected
                           ? 'bg-primary/10 text-primary'
@@ -194,10 +211,10 @@ export const HarmonyProcessSelect = forwardRef<HarmonyProcessSelectHandle, Harmo
                 })}
               </div>
             )}
-          </ScrollArea>
+          </div>
 
           <div className="p-2 border-t text-xs text-muted-foreground text-center">
-            共 {filteredApps.length} 个可调试应用
+            {refreshing ? '正在刷新进程列表...' : `共 ${filteredApps.length} 个可调试应用`}
           </div>
         </div>
       )}

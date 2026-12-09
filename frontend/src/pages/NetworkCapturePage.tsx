@@ -691,6 +691,13 @@ export function NetworkCapturePage(): React.JSX.Element {
       })
       toast.loading('正在注入 ArkHook 抓包...', { id: 'start-arkhook' })
       startCaptureListeners(selectedDevice.connectKey, false)
+      // 先缓存 Mock 配置到后端，Hook 连上 TCP 发出 hook_ready 时自动下发
+      await networkCaptureAPI.PushArkHookMockConfig(
+        selectedDevice.connectKey,
+        JSON.stringify(mockConfig)
+      ).catch((err) => {
+        console.warn('[NetworkCapturePage] 预推送 ArkHook Mock 配置失败:', err)
+      })
       await networkCaptureAPI.StartArkHookCapture(
         selectedDevice.connectKey,
         targetApp.pid,
@@ -717,7 +724,7 @@ export function NetworkCapturePage(): React.JSX.Element {
       }))
       toast.error(`ArkHook 启动失败: ${error instanceof Error ? error.message : '未知错误'}`, { id: 'start-arkhook' })
     }
-  }, [selectedDevice, selectedHiProfilerApp, startCaptureListeners])
+  }, [mockConfig, selectedDevice, selectedHiProfilerApp, startCaptureListeners])
 
   const handleStopArkHookCapture = useCallback(async () => {
     if (!selectedDevice) return
@@ -853,7 +860,12 @@ export function NetworkCapturePage(): React.JSX.Element {
     setMockConfig(config)
     setMockConfigDraft(null)
     setMockInitialTestUrl('')
-  }, [setMockConfig])
+    if (selectedDevice && (captureMode === 'arkhook' || isArkHookActive)) {
+      networkCaptureAPI.PushArkHookMockConfig(selectedDevice.connectKey, JSON.stringify(config)).catch((error) => {
+        console.warn('[NetworkCapturePage] 推送 ArkHook Mock 配置失败:', error)
+      })
+    }
+  }, [captureMode, isArkHookActive, selectedDevice, setMockConfig])
 
   const handleMockDialogOpenChange = useCallback((open: boolean): void => {
     setMockConfigDialogOpen(open)
@@ -1149,13 +1161,17 @@ export function NetworkCapturePage(): React.JSX.Element {
                 )
               )}
 
-              {/* Mock 仅在 Sophon 模式下生效 */}
-              {captureMode === 'sophon' && (
+              {/* Mock 支持 Sophon 和 ArkHook 模式 */}
+              {(captureMode === 'sophon' || captureMode === 'arkhook') && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    captureEvent('harmony sophon mock config opened')
+                    captureEvent(
+                      captureMode === 'sophon'
+                        ? 'harmony sophon mock config opened'
+                        : 'harmony arkhook mock config opened'
+                    )
                     setMockConfigDraft(null)
                     setMockInitialTestUrl('')
                     setMockConfigDialogOpen(true)

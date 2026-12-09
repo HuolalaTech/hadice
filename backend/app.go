@@ -2386,6 +2386,11 @@ func (a *App) GetArkHookCaptureStatus(deviceId string) map[string]interface{} {
 	return arkhook.GetCaptureStatus(deviceId)
 }
 
+// PushArkHookMockConfig 推送 Mock 配置到指定设备的 ArkHook 会话。
+func (a *App) PushArkHookMockConfig(deviceId string, configJson string) error {
+	return arkhook.PushMockConfig(deviceId, configJson)
+}
+
 // ListHarmonyWebViews 列出鸿蒙应用当前可调试的 WebView / ArkWeb 页面。
 func (a *App) ListHarmonyWebViews(deviceId string, pid int, bundleName string) ([]hdc.WebViewPage, error) {
 	return hdc.ListWebViews(deviceId, pid, bundleName)

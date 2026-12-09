@@ -10,27 +10,152 @@
     }
   } catch (e) {}
 
-  let uninstalled = false;
-  let seq = 0;
+  let uninstalled = false
+  let seq = 0
+  let mockConfig = { enabled: false, rules: [] }
 
-  function decodeBytes(uint8) {
+  function encodeUtf8ToArrayBuffer(str) {
+    try {
+      if (typeof TextEncoder === 'function') {
+        return new TextEncoder().encode(str).buffer
+      }
+    } catch (e) {}
+    const bytes = []
+    for (let i = 0; i < str.length; i++) {
+      let code = str.charCodeAt(i)
+      if (code < 0x80) {
+        bytes.push(code)
+      } else if (code < 0x800) {
+        bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f))
+      } else if (code < 0xd800 || code >= 0xe000) {
+        bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f))
+      } else {
+        i++
+        code = 0x10000 + (((code & 0x3ff) << 10) | (str.charCodeAt(i) & 0x3ff))
+        bytes.push(
+          0xf0 | (code >> 18),
+          0x80 | ((code >> 12) & 0x3f),
+          0x80 | ((code >> 6) & 0x3f),
+          0x80 | (code & 0x3f)
+        )
+      }
+    }
+    return new Uint8Array(bytes).buffer
+  }
+
+  function findMatchingMockRule(url, method, headers, body) {
+    try {
+      if (!mockConfig || !mockConfig.enabled || !Array.isArray(mockConfig.rules)) return null
+      for (let i = 0; i < mockConfig.rules.length; i++) {
+        const rule = mockConfig.rules[i]
+        if (!rule || !rule.enabled || !rule.matchCondition) continue
+        const cond = rule.matchCondition
+        const pattern = typeof cond.urlPattern === 'string' ? cond.urlPattern.trim() : ''
+        if (!pattern) continue
+
+        let urlMatched = false
+        if (cond.urlRegex === false) {
+          urlMatched = url.toLowerCase().indexOf(pattern.toLowerCase()) !== -1
+        } else {
+          try {
+            urlMatched = new RegExp(pattern, 'i').test(url)
+          } catch (e) {
+            urlMatched = url.toLowerCase().indexOf(pattern.toLowerCase()) !== -1
+          }
+        }
+        if (!urlMatched) continue
+
+        if (cond.method && String(cond.method).toUpperCase() !== method) continue
+
+        if (cond.bodyPattern) {
+          const bp = String(cond.bodyPattern)
+          let bodyMatched = false
+          try {
+            bodyMatched = new RegExp(bp, 'i').test(body || '')
+          } catch (e) {
+            bodyMatched = (body || '').indexOf(bp) !== -1
+          }
+          if (!bodyMatched) continue
+        }
+
+        return rule
+      }
+    } catch (e) {}
+    return null
+  }
+
+  function applyOverrideRules(rawText, replaceRules) {
+    if (!Array.isArray(replaceRules) || replaceRules.length === 0) {
+      return { text: rawText, changed: false }
+    }
+    let next = rawText
+    let changed = false
+    for (let i = 0; i < replaceRules.length; i++) {
+      const r = replaceRules[i]
+      if (!r || !r.pattern) continue
+      try {
+        const re = new RegExp(r.pattern, 'g')
+        const replaced = next.replace(re, r.replacement != null ? String(r.replacement) : '')
+        if (replaced !== next) {
+          next = replaced
+          changed = true
+        }
+      } catch (e) {}
+    }
+    return { text: next, changed }
+  }
+
+  function decodeUtf8Bytes(uint8) {
+    if (!uint8 || uint8.byteLength === 0) return '';
     try {
       if (typeof TextDecoder === 'function') {
         return new TextDecoder('utf-8').decode(uint8);
       }
     } catch (e) {}
+    const len = uint8.byteLength;
+    const chunks = [];
+    let str = '';
+    let i = 0;
+    while (i < len) {
+      const b0 = uint8[i++];
+      if (b0 < 0x80) {
+        str += String.fromCharCode(b0);
+      } else if ((b0 & 0xe0) === 0xc0 && i < len) {
+        const b1 = uint8[i++];
+        str += String.fromCharCode(((b0 & 0x1f) << 6) | (b1 & 0x3f));
+      } else if ((b0 & 0xf0) === 0xe0 && i + 1 < len) {
+        const b1 = uint8[i++];
+        const b2 = uint8[i++];
+        str += String.fromCharCode(((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f));
+      } else if ((b0 & 0xf8) === 0xf0 && i + 2 < len) {
+        const b1 = uint8[i++];
+        const b2 = uint8[i++];
+        const b3 = uint8[i++];
+        let cp = ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
+        cp -= 0x10000;
+        str += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+      } else {
+        str += '\ufffd';
+      }
+      if (str.length >= 4096) {
+        chunks.push(str);
+        str = '';
+      }
+    }
+    if (str.length > 0) chunks.push(str);
+    return chunks.length === 1 ? chunks[0] : chunks.join('');
+  }
+
+  function decodeBytes(uint8) {
     try {
-      const len = Math.min(uint8.byteLength, 65536);
-      let s = '';
+      const len = Math.min(uint8.byteLength, 256);
       for (let i = 0; i < len; i++) {
-        const c = uint8[i];
-        if (c === 0) return `[Binary ${uint8.byteLength} bytes]`;
-        s += String.fromCharCode(c);
+        if (uint8[i] === 0) return `[Binary ${uint8.byteLength} bytes]`;
       }
-      if (uint8.byteLength > len) {
-        s += `...(+${uint8.byteLength - len} bytes)`;
+      if (uint8.byteLength > MAX_BODY_CHARS) {
+        return decodeUtf8Bytes(uint8.subarray(0, MAX_BODY_CHARS)) + `...(+${uint8.byteLength - MAX_BODY_CHARS} bytes)`;
       }
-      return s;
+      return decodeUtf8Bytes(uint8);
     } catch (e) {
       return `[Binary ${uint8.byteLength} bytes]`;
     }
@@ -110,23 +235,89 @@
     }
   }
 
-  // TCP over hdc rport 异步上报通道
+  // TCP over hdc rport 双向通信通道（上报抓包事件 + 接收 Mock 配置）
   const sockMod = typeof globalThis.requireNapi === 'function' ? globalThis.requireNapi('net.socket') : null;
   let tcp = null;
   let connected = false;
   let connecting = false;
   let sending = false;
   let lastConnectAttempt = 0;
+  let recvBytes = new Uint8Array(0);
   const queue = [];
+
+  function handleIncomingLine(line) {
+    if (!line) return;
+    try {
+      const msg = JSON.parse(line);
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'mock_config_update') {
+        const cfg = msg.data;
+        if (cfg && typeof cfg === 'object') {
+          mockConfig = {
+            enabled: cfg.enabled === true,
+            rules: Array.isArray(cfg.rules) ? cfg.rules : [],
+          };
+        } else {
+          mockConfig = { enabled: false, rules: [] };
+        }
+        emitRecord({
+          type: 'mock_config_ack',
+          enabled: mockConfig.enabled,
+          rulesCount: mockConfig.rules.length,
+          timestamp: Date.now(),
+        });
+      }
+    } catch (e) {}
+  }
+
+  function onSocketMessage(value) {
+    try {
+      if (!value || !value.message) return;
+      const incoming = new Uint8Array(value.message);
+      if (incoming.byteLength === 0) return;
+
+      const merged = new Uint8Array(recvBytes.byteLength + incoming.byteLength);
+      merged.set(recvBytes, 0);
+      merged.set(incoming, recvBytes.byteLength);
+
+      let start = 0;
+      for (let i = 0; i < merged.byteLength; i++) {
+        if (merged[i] === 0x0a) {
+          const lineBytes = merged.subarray(start, i);
+          start = i + 1;
+          const line = decodeUtf8Bytes(lineBytes).trim();
+          handleIncomingLine(line);
+        }
+      }
+
+      const remainingLen = merged.byteLength - start;
+      if (remainingLen === 0 || remainingLen > 8 * 1024 * 1024) {
+        recvBytes = new Uint8Array(0);
+      } else {
+        recvBytes = merged.slice(start);
+      }
+    } catch (e) {}
+  }
+
+  function scheduleReconnect() {
+    if (uninstalled) return;
+    setTimeout(() => {
+      if (!uninstalled && !connected && !connecting) {
+        ensureConnected();
+      }
+    }, 1500);
+  }
 
   function resetSocket() {
     connected = false;
     connecting = false;
     sending = false;
+    recvBytes = new Uint8Array(0);
     if (tcp) {
       try { tcp.close(); } catch (e) {}
       tcp = null;
     }
+    scheduleReconnect();
   }
 
   function ensureConnected() {
@@ -144,12 +335,19 @@
       tcp = sock;
       if (typeof sock.on === 'function') {
         try {
+          sock.on('message', (value) => {
+            if (tcp === sock) {
+              onSocketMessage(value);
+            }
+          });
           sock.on('close', () => {
             if (tcp === sock) {
               connected = false;
               connecting = false;
               sending = false;
+              recvBytes = new Uint8Array(0);
               tcp = null;
+              scheduleReconnect();
             }
           });
           sock.on('error', () => {
@@ -238,6 +436,69 @@
 
       if (proto && typeof proto.request === 'function') {
         const origRequest = proto.request;
+        const dataTypeEnum = httpMod.HttpDataType || { STRING: 0, OBJECT: 1, ARRAY_BUFFER: 2 };
+
+        function convertResultByType(bodyStr, expectType) {
+          if (expectType === dataTypeEnum.OBJECT) {
+            try { return JSON.parse(bodyStr); } catch (e) { return bodyStr; }
+          }
+          if (expectType === dataTypeEnum.ARRAY_BUFFER) {
+            return encodeUtf8ToArrayBuffer(bodyStr);
+          }
+          return bodyStr;
+        }
+
+        function buildMockHttpResponse(rule, options) {
+          const cfg = rule.responseConfig || {};
+          const bodyStr = cfg.body != null ? String(cfg.body) : '';
+          const expectType = options && options.expectDataType !== undefined
+            ? options.expectDataType
+            : dataTypeEnum.STRING;
+          const headers = Object.assign(
+            {
+              'content-type': 'application/json; charset=utf-8',
+              'Hadice-Mock': 'true',
+              'x-hadice-mock': rule.name || 'mock',
+            },
+            cfg.headers || {}
+          );
+          return {
+            result: convertResultByType(bodyStr, expectType),
+            responseCode: typeof cfg.statusCode === 'number' && cfg.statusCode > 0 ? cfg.statusCode : 200,
+            header: headers,
+            resultType: expectType,
+            cookies: '',
+            performanceTiming: {
+              dnsTiming: 0,
+              tcpTiming: 0,
+              tlsTiming: 0,
+              firstSendTiming: 0,
+              firstReceiveTiming: 0,
+              totalFinishTiming: 0,
+              redirectTiming: 0,
+            },
+          };
+        }
+
+        function applyHttpOverride(data, rule, options) {
+          if (!data || !rule || rule.responseMode !== 'override') return { data, mocked: false };
+          const replaceRules = rule.responseConfig && rule.responseConfig.replaceRules;
+          if (!Array.isArray(replaceRules) || replaceRules.length === 0) return { data, mocked: false };
+          const origStr = serializeBody(data.result);
+          const { text, changed } = applyOverrideRules(origStr, replaceRules);
+          if (!changed) return { data, mocked: false };
+          const expectType = data.resultType !== undefined
+            ? data.resultType
+            : (options && options.expectDataType !== undefined ? options.expectDataType : dataTypeEnum.STRING);
+          const nextResult = convertResultByType(text, expectType);
+          try {
+            data.result = nextResult;
+            return { data, mocked: true };
+          } catch (e) {
+            return { data: Object.assign({}, data, { result: nextResult }), mocked: true };
+          }
+        }
+
         proto.request = function (url, optionsOrCb, maybeCb) {
           let options = null;
           let cb = null;
@@ -255,8 +516,9 @@
           const reqUrl = String(url || '');
           const reqHeaders = normalizeHeaders(options && options.header);
           const reqBody = options ? serializeBody(options.extraData) : '';
+          const matchedRule = findMatchingMockRule(reqUrl, method, reqHeaders, reqBody);
 
-          const report = (err, data) => {
+          const report = (err, data, isMocked, rule) => {
             try {
               const respHeaders = data ? normalizeHeaders(data.header || data.headerWithCookies) : null;
               const respBody = data ? serializeBody(data.result) : '';
@@ -274,14 +536,32 @@
                 requestBody: reqBody,
                 responseBody: respBody,
                 error: extractErrorMessage(err),
+                mocked: isMocked === true,
+                mockRuleId: isMocked && rule ? String(rule.id || '') : '',
+                mockRuleName: isMocked && rule ? String(rule.name || '') : '',
               });
             } catch (e) {}
           };
 
+          // Replace 模式：短路不发真实请求，直接返回 Mock 响应
+          if (matchedRule && matchedRule.responseMode === 'replace') {
+            const mockResp = buildMockHttpResponse(matchedRule, options);
+            if (cb) {
+              setTimeout(() => {
+                report(null, mockResp, true, matchedRule);
+                try { cb.call(this, null, mockResp); } catch (e) {}
+              }, 0);
+              return;
+            }
+            report(null, mockResp, true, matchedRule);
+            return Promise.resolve(mockResp);
+          }
+
           if (cb) {
             const wrappedCb = function (err, data) {
-              report(err, data);
-              return cb.apply(this, arguments);
+              const overrideRes = !err && matchedRule ? applyHttpOverride(data, matchedRule, options) : { data, mocked: false };
+              report(err, overrideRes.data, overrideRes.mocked, matchedRule);
+              return cb.call(this, err, overrideRes.data);
             };
             if (typeof optionsOrCb === 'function') {
               return origRequest.call(this, url, wrappedCb);
@@ -291,9 +571,22 @@
 
           const ret = origRequest.apply(this, arguments);
           if (ret && typeof ret.then === 'function') {
+            if (matchedRule && matchedRule.responseMode === 'override') {
+              return ret.then(
+                (data) => {
+                  const overrideRes = applyHttpOverride(data, matchedRule, options);
+                  report(null, overrideRes.data, overrideRes.mocked, matchedRule);
+                  return overrideRes.data;
+                },
+                (err) => {
+                  report(err, null, false, null);
+                  throw err;
+                }
+              );
+            }
             ret.then(
-              (data) => report(null, data),
-              (err) => report(err, null)
+              (data) => report(null, data, false, null),
+              (err) => report(err, null, false, null)
             );
           }
           return ret;
@@ -423,10 +716,53 @@
           }
         } catch (e) {}
 
+        const matchedRule = findMatchingMockRule(reqUrl, method, reqHeaders, reqBody);
+        if (matchedRule && matchedRule.responseMode === 'replace') {
+          const cfg = matchedRule.responseConfig || {};
+          const bodyStr = cfg.body != null ? String(cfg.body) : '';
+          const headers = Object.assign(
+            {
+              'content-type': 'application/json; charset=utf-8',
+              'Hadice-Mock': 'true',
+              'x-hadice-mock': matchedRule.name || 'mock',
+            },
+            cfg.headers || {}
+          );
+          const mockResp = {
+            request,
+            statusCode: typeof cfg.statusCode === 'number' && cfg.statusCode > 0 ? cfg.statusCode : 200,
+            headers,
+            body: encodeUtf8ToArrayBuffer(bodyStr),
+            toString() { return bodyStr; },
+            toJSON() { try { return JSON.parse(bodyStr); } catch (e) { return null; } },
+          };
+          emitRecord({
+            type: 'http_event',
+            source: 'net.rcp',
+            id: nextId(),
+            timestamp: startTime,
+            duration: Math.max(0, Date.now() - startTime),
+            method,
+            url: reqUrl,
+            statusCode: mockResp.statusCode,
+            requestHeaders: reqHeaders,
+            responseHeaders: normalizeHeaders(headers),
+            requestBody: reqBody,
+            responseBody: bodyStr,
+            error: '',
+            mocked: true,
+            mockRuleId: String(matchedRule.id || ''),
+            mockRuleName: String(matchedRule.name || ''),
+          });
+          return Promise.resolve(mockResp);
+        }
+
         const ret = origFetch.apply(this, arguments);
         if (ret && typeof ret.then === 'function') {
-          ret.then(
+          return ret.then(
             (resp) => {
+              let finalResp = resp;
+              let isMocked = false;
               try {
                 let respBody = '';
                 if (resp) {
@@ -437,6 +773,21 @@
                     respBody = serializeBody(resp.body);
                   }
                 }
+                if (matchedRule && matchedRule.responseMode === 'override' && respBody) {
+                  const { text, changed } = applyOverrideRules(
+                    respBody,
+                    matchedRule.responseConfig && matchedRule.responseConfig.replaceRules
+                  );
+                  if (changed) {
+                    isMocked = true;
+                    respBody = text;
+                    finalResp = Object.assign(Object.create(Object.getPrototypeOf(resp) || Object.prototype), resp, {
+                      body: encodeUtf8ToArrayBuffer(text),
+                      toString() { return text; },
+                      toJSON() { try { return JSON.parse(text); } catch (e) { return null; } },
+                    });
+                  }
+                }
                 emitRecord({
                   type: 'http_event',
                   source: 'net.rcp',
@@ -445,14 +796,18 @@
                   duration: Math.max(0, Date.now() - startTime),
                   method,
                   url: reqUrl,
-                  statusCode: (resp && typeof resp.statusCode === 'number') ? resp.statusCode : 0,
+                  statusCode: (finalResp && typeof finalResp.statusCode === 'number') ? finalResp.statusCode : 0,
                   requestHeaders: reqHeaders,
-                  responseHeaders: resp ? normalizeHeaders(resp.headers) : null,
+                  responseHeaders: finalResp ? normalizeHeaders(finalResp.headers) : null,
                   requestBody: reqBody,
                   responseBody: respBody,
                   error: '',
+                  mocked: isMocked,
+                  mockRuleId: isMocked && matchedRule ? String(matchedRule.id || '') : '',
+                  mockRuleName: isMocked && matchedRule ? String(matchedRule.name || '') : '',
                 });
               } catch (e) {}
+              return finalResp;
             },
             (err) => {
               try {
@@ -472,6 +827,7 @@
                   error: extractErrorMessage(err),
                 });
               } catch (e) {}
+              throw err;
             }
           );
         }
@@ -482,9 +838,10 @@
   } catch (e) {}
 
   globalThis[HOOK_KEY] = {
-    version: 1,
+    version: 2,
     uninstall() {
       uninstalled = true;
+      mockConfig = { enabled: false, rules: [] };
       for (let i = restoreFns.length - 1; i >= 0; i--) {
         try { restoreFns[i](); } catch (e) {}
       }

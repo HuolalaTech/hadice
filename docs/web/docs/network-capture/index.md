@@ -19,7 +19,7 @@
 | 前置条件 | APP 需集成 @hll/Sophon 库 | APP 是使用调试证书签名的应用 | APP 是使用调试证书签名的应用 |
 | POST 请求体 | ✓ 完整 | ✗ 系统未上报 | ✓ 完整 |
 | 实时展示 | ✓ | 响应完成后由系统批量上报，尾批可能延迟 | ✓ 实时（TCP 推送） |
-| Mock 支持 | ✓ | ✗ | ✗ |
+| Mock 支持 | ✓ | ✗ | ✓（替换 / 覆盖） |
 | 数据来源 | APP 层 Axios Hook | 系统层 NetStack Profiler | ArkTS 运行时 Hook（`http` / `rcp`） |
 | 适用场景 | APP 网络库是 Axios / 需要 Mock 功能 | 无 POST 请求体需求 / 系统级观测 | 免集成 SDK 且需要完整请求体与响应体 |
 | 额外操作 | 需在 APP 中开启 Sophon 悬浮窗的 HTTP 流量转发 | 无需额外操作 | 无需额外操作（注入后自动释放调试器） |

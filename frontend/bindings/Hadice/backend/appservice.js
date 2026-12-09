@@ -1869,6 +1869,16 @@ export function PushAndroidMockConfigToClient(deviceId, packageName, configJson)
 }
 
 /**
+ * PushArkHookMockConfig 推送 Mock 配置到指定设备的 ArkHook 会话。
+ * @param {string} deviceId
+ * @param {string} configJson
+ * @returns {$CancellablePromise<void>}
+ */
+export function PushArkHookMockConfig(deviceId, configJson) {
+    return $Call.ByID(3604889735, deviceId, configJson);
+}
+
+/**
  * PushFileToDevice 推送文件到设备
  * platform: "harmonyos" 或 "android"
  * @param {string} connectKey

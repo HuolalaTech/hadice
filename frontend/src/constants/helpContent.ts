@@ -416,7 +416,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
           { label: '前置条件', sophon: 'APP 需集成 @hll/Sophon 库', hiprofiler: 'debug 签名应用', arkhook: 'debug 签名应用' },
           { label: 'POST 请求体', sophon: '✓ 完整', hiprofiler: '✗ 系统未上报', arkhook: '✓ 完整' },
           { label: '实时展示', sophon: '✓ 实时', hiprofiler: '系统批量上报，尾批可能延迟', arkhook: '✓ 实时（TCP 推送）' },
-          { label: 'Mock 支持', sophon: '✓ ', hiprofiler: '✗ ', arkhook: '✗ ' },
+          { label: 'Mock 支持', sophon: '✓ ', hiprofiler: '✗ ', arkhook: '✓ 替换 / 覆盖' },
           { label: '数据来源', sophon: 'APP 层 Axios Hook', hiprofiler: '系统 NetStack Profiler', arkhook: 'ArkTS 运行时 Hook（http / rcp）' },
           { label: '额外操作', sophon: '需开启 Sophon 悬浮窗转发', hiprofiler: '无需额外操作', arkhook: '无需额外操作（不占调试器）' }
         ]
@@ -441,7 +441,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
       {
         question: 'Mock 规则不生效？',
         answer:
-          'Mock 功能仅 Sophon 模式支持。请确认：\n• 已切换到 Sophon 模式\n• 规则已勾选"启用此规则"\n• URL 匹配规则正确（可使用正则表达式）\n• 抓包功能处于开启状态'
+          'Mock 功能支持 Sophon 模式和 ArkHook 模式（HiProfiler 模式不支持）。请确认：\n• 已切换到 ArkHook 或 Sophon 模式\n• 规则已勾选"启用此规则"\n• URL 匹配规则正确（可使用正则表达式）\n• 抓包功能处于开启状态'
       },
     ]
   },

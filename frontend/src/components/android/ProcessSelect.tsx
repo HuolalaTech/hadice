@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
-import { ChevronDown, Search, Loader2 } from 'lucide-react'
+import { ChevronDown, Search, Loader2, RefreshCw } from 'lucide-react'
 import type { AndroidApp } from '@/types/hdc'
 import { networkCaptureAPI } from '@/lib/hdc-api/network-capture'
 import { reconcileAndroidCaptureApp } from '@/lib/capture-selected-app'
@@ -25,20 +25,24 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
 ) {
   const [apps, setApps] = useState<AndroidApp[]>([])
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [listFetched, setListFetched] = useState(false)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const appsRef = useRef(apps)
+  const fetchSeqRef = useRef(0)
   appsRef.current = apps
 
   const fetchApps = useCallback(async (): Promise<AndroidApp[]> => {
     if (!deviceId) return []
-    // 已有列表时静默刷新，按钮不转圈
+    const seq = ++fetchSeqRef.current
     if (appsRef.current.length === 0) setLoading(true)
+    setRefreshing(true)
     try {
       const result = await networkCaptureAPI.GetAndroidDebuggableApps(deviceId)
+      if (seq !== fetchSeqRef.current) return appsRef.current
       const list = result || []
       setApps(list)
       setAndroidProcessListCache(deviceId, list)
@@ -48,7 +52,10 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
       // 失败不清空列表，避免误判已卸载
       return appsRef.current
     } finally {
-      setLoading(false)
+      if (seq === fetchSeqRef.current) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }, [deviceId])
 
@@ -134,15 +141,15 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
         <span className="truncate flex-1 text-left" dir={value ? 'rtl' : undefined}>
           {displayText}
         </span>
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin flex-shrink-0" />
+        {loading || refreshing ? (
+          <Loader2 className="h-4 w-4 animate-spin flex-shrink-0 text-muted-foreground" />
         ) : (
           <ChevronDown className="h-4 w-4 flex-shrink-0 opacity-50" />
         )}
       </button>
 
       {open && !disabled && (
-        <div className="absolute top-full left-0 mt-1 w-[360px] bg-popover border rounded-md shadow-lg z-50">
+        <div className="absolute top-full right-0 mt-1 w-[360px] bg-popover border rounded-md shadow-lg z-50">
           <div className="flex items-center gap-2 p-2 border-b">
             <Search className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             <input
@@ -153,6 +160,16 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
               onChange={(e) => setSearch(e.target.value)}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
+            <button
+              type="button"
+              onClick={() => void fetchApps()}
+              disabled={refreshing}
+              className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              title="刷新进程列表"
+              aria-label="刷新进程列表"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
 
           <div className="h-[280px] overflow-y-auto">

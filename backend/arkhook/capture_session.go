@@ -43,6 +43,7 @@ type ArkHookCaptureSession struct {
 	stopOnce  sync.Once
 
 	mu         sync.RWMutex
+	writeMu    sync.Mutex
 	isRunning  bool
 	stopReason string
 	conns      map[net.Conn]struct{}
@@ -62,9 +63,55 @@ type ArkHookRestartWatcher struct {
 var (
 	captureSessions = make(map[string]*ArkHookCaptureSession) // key: deviceID:pid
 	restartWatchers = make(map[string]*ArkHookRestartWatcher) // key: deviceID:processName
+	mockConfigs     = make(map[string]json.RawMessage)        // key: deviceID
 	sessionsMutex   sync.RWMutex
 	startMutex      sync.Mutex
 )
+
+// PushMockConfig 缓存并推送 Mock 配置到指定设备当前活跃的 ArkHook 会话。
+// 即使当前尚未开始抓包，也会缓存下来，待 Hook 注入完成（hook_ready）时自动下发。
+func PushMockConfig(deviceID string, configJSON string) error {
+	if deviceID == "" {
+		return fmt.Errorf("deviceID 不能为空")
+	}
+	trimmed := strings.TrimSpace(configJSON)
+	if trimmed == "" {
+		trimmed = `{"enabled":false,"rules":[]}`
+	}
+	if !json.Valid([]byte(trimmed)) {
+		return fmt.Errorf("无效的 Mock 配置 JSON")
+	}
+	raw := json.RawMessage(trimmed)
+
+	sessionsMutex.Lock()
+	mockConfigs[deviceID] = raw
+	var active []*ArkHookCaptureSession
+	for _, s := range captureSessions {
+		if s.DeviceID == deviceID && s.running() {
+			active = append(active, s)
+		}
+	}
+	sessionsMutex.Unlock()
+
+	var firstErr error
+	totalConns := 0
+	for _, s := range active {
+		n, err := s.broadcastMockConfig(raw)
+		totalConns += n
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	log.Printf("[ArkHook] PushMockConfig: device=%s, activeSessions=%d, conns=%d, bytes=%d, err=%v",
+		deviceID, len(active), totalConns, len(raw), firstErr)
+	return firstErr
+}
+
+func getCachedMockConfig(deviceID string) json.RawMessage {
+	sessionsMutex.RLock()
+	defer sessionsMutex.RUnlock()
+	return mockConfigs[deviceID]
+}
 
 // StartCapture 启动 ArkHook 抓包
 func StartCapture(config CaptureConfig) error {
@@ -299,7 +346,57 @@ type hookEventPayload struct {
 	RequestBody     string            `json:"requestBody"`
 	ResponseBody    string            `json:"responseBody"`
 	Error           string            `json:"error"`
+	Mocked          bool              `json:"mocked"`
+	MockRuleID      string            `json:"mockRuleId"`
+	MockRuleName    string            `json:"mockRuleName"`
 	Hooks           int               `json:"hooks"`
+	Enabled         bool              `json:"enabled"`
+	RulesCount      int               `json:"rulesCount"`
+}
+
+func encodeMockConfigPacket(raw json.RawMessage) ([]byte, error) {
+	packet := map[string]interface{}{
+		"type": "mock_config_update",
+		"data": raw,
+	}
+	b, err := json.Marshal(packet)
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+func (s *ArkHookCaptureSession) sendMockConfigToConn(conn net.Conn, raw json.RawMessage) error {
+	if len(raw) == 0 || conn == nil {
+		return nil
+	}
+	frame, err := encodeMockConfigPacket(raw)
+	if err != nil {
+		return err
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	_, err = conn.Write(frame)
+	_ = conn.SetWriteDeadline(time.Time{})
+	return err
+}
+
+func (s *ArkHookCaptureSession) broadcastMockConfig(raw json.RawMessage) (int, error) {
+	s.mu.RLock()
+	conns := make([]net.Conn, 0, len(s.conns))
+	for c := range s.conns {
+		conns = append(conns, c)
+	}
+	s.mu.RUnlock()
+
+	var firstErr error
+	for _, c := range conns {
+		if err := s.sendMockConfigToConn(c, raw); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return len(conns), firstErr
 }
 
 func (s *ArkHookCaptureSession) handleConn(conn net.Conn) {
@@ -327,6 +424,16 @@ func (s *ArkHookCaptureSession) handleConn(conn net.Conn) {
 		switch ev.Type {
 		case "hook_ready":
 			log.Printf("[ArkHook] Hook 已就绪并连上 TCP: device=%s, pid=%d, hooks=%d", s.DeviceID, s.PID, ev.Hooks)
+			if cached := getCachedMockConfig(s.DeviceID); len(cached) > 0 {
+				if err := s.sendMockConfigToConn(conn, cached); err != nil {
+					log.Printf("[ArkHook] 自动下发缓存 Mock 配置失败: device=%s, err=%v", s.DeviceID, err)
+				} else {
+					log.Printf("[ArkHook] 已自动下发缓存 Mock 配置: device=%s", s.DeviceID)
+				}
+			}
+		case "mock_config_ack":
+			log.Printf("[ArkHook] APP 已确认 Mock 配置: device=%s, pid=%d, enabled=%v, rules=%d",
+				s.DeviceID, s.PID, ev.Enabled, ev.RulesCount)
 		case "http_event":
 			if ev.URL == "" {
 				continue
@@ -374,6 +481,18 @@ func convertHookEventToNetworkRequest(ev *hookEventPayload) map[string]interface
 	}
 	if ev.Error != "" {
 		req["error"] = ev.Error
+	}
+	if ev.Mocked {
+		extra := map[string]interface{}{
+			"mocked": true,
+		}
+		if ev.MockRuleID != "" {
+			extra["mockRuleId"] = ev.MockRuleID
+		}
+		if ev.MockRuleName != "" {
+			extra["mockRuleName"] = ev.MockRuleName
+		}
+		req["extra"] = extra
 	}
 	return req
 }

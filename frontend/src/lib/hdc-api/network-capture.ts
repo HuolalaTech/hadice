@@ -649,6 +649,15 @@ export const networkCaptureAPI = {
     }
   },
 
+  PushArkHookMockConfig: async (deviceId: string, configJson: string): Promise<void> => {
+    try {
+      await App.PushArkHookMockConfig(deviceId, configJson)
+    } catch (error) {
+      console.error('[HDC API] PushArkHookMockConfig failed:', error)
+      throw error
+    }
+  },
+
   onArkHookCaptureStateChanged: (callback: (status: HiProfilerCaptureStatus) => void): (() => void) => {
     return EventsOn('arkhook:captureStateChanged', (data: any) => {
       callback({
