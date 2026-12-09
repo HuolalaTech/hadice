@@ -10,6 +10,7 @@ export interface HelpTableRow {
   label: string
   sophon: string
   hiprofiler: string
+  arkhook?: string
 }
 
 export interface HelpSectionWithTable extends HelpSection {
@@ -368,7 +369,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
 
   'network-capture': {
     description:
-      '鸿蒙抓包支持两种模式：Sophon 模式和 HiProfiler 模式。',
+      '鸿蒙抓包支持三种模式：Sophon 模式、HiProfiler 模式和 ArkHook 模式。',
     sections: [
       {
         title: 'Sophon 模式',
@@ -386,7 +387,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
       {
         title: 'HiProfiler 模式',
         content: [
-          '基于 HarmonyOS 系统级 HiProfiler 的 HTTP 抓包，无需在鸿蒙APP中集成额外库，但要求应用是可调试应用。',
+          '基于 HarmonyOS 系统级 HiProfiler 的 HTTP 抓包，无需在鸿蒙APP中集成额外库，但要求应用是可调试应用。注意：系统底层不上报 POST Request Body，且响应体超过 64 KiB 会被截断。',
           '使用步骤：',
           '• 在进程选择器中选择目标应用（仅显示可调试且正在运行的应用）',
           '• 点击"开始抓包"',
@@ -396,15 +397,28 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
         isList: true
       },
       {
+        title: 'ArkHook 模式',
+        content: [
+          '基于 ArkTS 运行时动态 Hook（@ohos.net.http / @ohos.net.rcp）的无侵入抓包：免集成 SDK、免 CA 证书、免配置代理，可实时捕获完整 POST Request Body 与未截断的 Response Body。',
+          '使用步骤：',
+          '• 在进程选择器中选择目标应用（需使用 debug 证书签名且正在运行）',
+          '• 点击"开始抓包"，Hadice 会通过调试通道短暂注入 Hook 后立即释放调试器',
+          '• 操作鸿蒙APP 触发网络请求，完整请求/响应体将实时显示在列表中',
+          '• 点击"停止抓包"自动卸载 Hook 并恢复原始方法',
+          '',
+        ],
+        isList: true
+      },
+      {
         title: '模式对比',
         content: '',
         table: [
-          { label: '前置条件', sophon: 'APP 需集成 @hll/Sophon 库', hiprofiler: 'APP是使用调试证书签名的应用' },
-          { label: '实时展示', sophon: '✓ ', hiprofiler: '响应完成后由系统批量上报，尾批可能延迟' },
-          { label: 'Mock 支持', sophon: '✓ ', hiprofiler: '✗ ' },
-          { label: '数据来源', sophon: 'APP 层 Axios Hook', hiprofiler: '系统层 Hook' },
-          { label: '适用场景', sophon: 'APP网络库是Axios/需要 Mock 功能', hiprofiler: '未使用Axios/不想引入Sophon库/无Mock需求' },
-          { label: '额外操作', sophon: '需在 APP 中开启 Sophon 悬浮窗的 HTTP 流量转发', hiprofiler: '无需额外操作' }
+          { label: '前置条件', sophon: 'APP 需集成 @hll/Sophon 库', hiprofiler: 'debug 签名应用', arkhook: 'debug 签名应用' },
+          { label: 'POST 请求体', sophon: '✓ 完整', hiprofiler: '✗ 系统未上报', arkhook: '✓ 完整' },
+          { label: '实时展示', sophon: '✓ 实时', hiprofiler: '系统批量上报，尾批可能延迟', arkhook: '✓ 实时（TCP 推送）' },
+          { label: 'Mock 支持', sophon: '✓ ', hiprofiler: '✗ ', arkhook: '✗ ' },
+          { label: '数据来源', sophon: 'APP 层 Axios Hook', hiprofiler: '系统 NetStack Profiler', arkhook: 'ArkTS 运行时 Hook（http / rcp）' },
+          { label: '额外操作', sophon: '需开启 Sophon 悬浮窗转发', hiprofiler: '无需额外操作', arkhook: '无需额外操作（不占调试器）' }
         ]
       },
     ],

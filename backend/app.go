@@ -19,6 +19,7 @@ import (
 
 	"Hadice/backend/adb"
 	"Hadice/backend/android"
+	"Hadice/backend/arkhook"
 	"Hadice/backend/device"
 	"Hadice/backend/hdc"
 	"Hadice/backend/hiprofiler"
@@ -147,6 +148,7 @@ func (a *AppService) ServiceShutdown() error {
 	}
 	android.StopAllAndroidCaptures("")
 	hiprofiler.StopAllCaptures("")
+	arkhook.StopAllCaptures("")
 
 	// adb and hdc may start persistent server processes. Stop them last, after
 	// all client sessions have released their connections. Timeouts ensure a
@@ -2348,6 +2350,40 @@ func (a *App) GetHiProfilerProcessStatus(deviceId string, processName string) (m
 		"alive": found,
 		"pid":   pid,
 	}, nil
+}
+
+// =============== ArkHook 抓包相关方法 ===============
+
+// StartArkHookCapture 启动 ArkHook 运行时注入抓包
+func (a *App) StartArkHookCapture(deviceId string, pid int, bundleName string, processName string) error {
+	emitEvent := func(eventName string, data interface{}) {
+		if a.app != nil {
+			a.app.Event.Emit(eventName, data)
+		}
+	}
+
+	return arkhook.StartCapture(arkhook.CaptureConfig{
+		DeviceID:    deviceId,
+		PID:         pid,
+		BundleName:  bundleName,
+		ProcessName: processName,
+		EmitEvent:   emitEvent,
+	})
+}
+
+// StopArkHookCapture 停止 ArkHook 抓包
+func (a *App) StopArkHookCapture(deviceId string, pid int) error {
+	return arkhook.StopCapture(deviceId, pid)
+}
+
+// StopAllArkHookCaptures 停止指定设备由 Hadice 管理的全部 ArkHook 会话。
+func (a *App) StopAllArkHookCaptures(deviceId string) int {
+	return arkhook.StopAllCaptures(deviceId)
+}
+
+// GetArkHookCaptureStatus 获取指定设备当前的 ArkHook 会话状态。
+func (a *App) GetArkHookCaptureStatus(deviceId string) map[string]interface{} {
+	return arkhook.GetCaptureStatus(deviceId)
 }
 
 // ListHarmonyWebViews 列出鸿蒙应用当前可调试的 WebView / ArkWeb 页面。

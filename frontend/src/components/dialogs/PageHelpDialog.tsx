@@ -66,9 +66,10 @@ export function PageHelpDialog({
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-[140px]">对比项</TableHead>
+                            <TableHead className="w-[120px]">对比项</TableHead>
                             <TableHead>Sophon 模式</TableHead>
                             <TableHead>HiProfiler 模式</TableHead>
+                            <TableHead>ArkHook 模式</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -77,6 +78,7 @@ export function PageHelpDialog({
                               <TableCell className="font-medium">{row.label}</TableCell>
                               <TableCell>{row.sophon}</TableCell>
                               <TableCell>{row.hiprofiler}</TableCell>
+                              <TableCell>{row.arkhook ?? '-'}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>

@@ -600,5 +600,67 @@ export const networkCaptureAPI = {
         reason: data?.reason || ''
       })
     })
+  },
+
+  // ========== ArkHook 抓包相关方法 ==========
+  StartArkHookCapture: async (deviceId: string, pid: number, bundleName: string, processName: string): Promise<void> => {
+    try {
+      await App.StartArkHookCapture(deviceId, pid, bundleName, processName)
+    } catch (error) {
+      console.error('[HDC API] StartArkHookCapture failed:', error)
+      throw error
+    }
+  },
+
+  StopArkHookCapture: async (deviceId: string, pid: number): Promise<void> => {
+    try {
+      await App.StopArkHookCapture(deviceId, pid)
+    } catch (error) {
+      console.error('[HDC API] StopArkHookCapture failed:', error)
+      throw error
+    }
+  },
+
+  StopAllArkHookCaptures: async (deviceId: string): Promise<number> => {
+    try {
+      return await App.StopAllArkHookCaptures(deviceId)
+    } catch (error) {
+      console.error('[HDC API] StopAllArkHookCaptures failed:', error)
+      throw error
+    }
+  },
+
+  GetArkHookCaptureStatus: async (deviceId: string): Promise<HiProfilerCaptureStatus> => {
+    try {
+      const status = await App.GetArkHookCaptureStatus(deviceId)
+      return {
+        state: (status?.state || 'idle') as HiProfilerCaptureStatus['state'],
+        isCapturing: status?.isCapturing === true,
+        deviceId,
+        pid: Number(status?.pid || 0),
+        bundleName: status?.bundleName || '',
+        processName: status?.processName || '',
+        localPort: Number(status?.localPort || 0),
+        reason: status?.reason || ''
+      }
+    } catch (error) {
+      console.error('[HDC API] GetArkHookCaptureStatus failed:', error)
+      return { state: 'error', isCapturing: false, deviceId, reason: getRuntimeErrorMessage(error) }
+    }
+  },
+
+  onArkHookCaptureStateChanged: (callback: (status: HiProfilerCaptureStatus) => void): (() => void) => {
+    return EventsOn('arkhook:captureStateChanged', (data: any) => {
+      callback({
+        state: (data?.state || 'idle') as HiProfilerCaptureStatus['state'],
+        isCapturing: data?.isCapturing === true,
+        deviceId: data?.deviceId || '',
+        pid: Number(data?.pid || 0),
+        bundleName: data?.bundleName || '',
+        processName: data?.processName || '',
+        localPort: Number(data?.localPort || 0),
+        reason: data?.reason || ''
+      })
+    })
   }
 }

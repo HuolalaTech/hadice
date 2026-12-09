@@ -4,24 +4,25 @@
 
 ## 功能介绍
 
-鸿蒙抓包支持两种模式：**Sophon 模式**（基于 @hll/Sophon 库的 HTTP 抓包，实时展示并支持 Mock）与 **HiProfiler 模式**（基于 HarmonyOS 系统级 HiProfiler，无需在 APP 中集成额外库）。两种模式适用于不同的集成与调试场景，可在页面内直接切换。
+鸿蒙抓包支持三种模式：**Sophon 模式**（基于 @hll/Sophon 库的 HTTP 抓包，实时展示并支持 Mock）、**HiProfiler 模式**（基于 HarmonyOS 系统级 HiProfiler，无需在 APP 中集成额外库）与 **ArkHook 模式**（基于 ArkTS 运行时动态 Hook `@ohos.net.http` / `@ohos.net.rcp`，免集成 SDK、免证书代理，实时获取完整 POST Request Body 与 Response Body）。三种模式可在页面内直接切换。
 
 ## 前提条件
 
 - 已连接鸿蒙设备并授权调试
 - **Sophon 模式**：目标 APP 需集成 @hll/Sophon 库，并在 APP 内开启 Sophon 悬浮窗的 HTTP 流量转发开关
-- **HiProfiler 模式**：目标 APP 是使用调试证书签名的应用，且正在运行（进程存活）
+- **HiProfiler 模式 / ArkHook 模式**：目标 APP 是使用调试证书签名的应用，且正在运行（进程存活）
 
 ## 模式对比
 
-| 对比项 | Sophon 模式 | HiProfiler 模式 |
-| --- | --- | --- |
-| 前置条件 | APP 需集成 @hll/Sophon 库 | APP 是使用调试证书签名的应用 |
-| 实时展示 | ✓ | 响应完成后由系统批量上报，尾批可能延迟 |
-| Mock 支持 | ✓ | ✗ |
-| 数据来源 | APP 层 Axios Hook | 系统层 Hook |
-| 适用场景 | APP 网络库是 Axios / 需要 Mock 功能 | 未使用 Axios / 不想引入 Sophon 库 / 无 Mock 需求 |
-| 额外操作 | 需在 APP 中开启 Sophon 悬浮窗的 HTTP 流量转发 | 无需额外操作 |
+| 对比项 | Sophon 模式 | HiProfiler 模式 | ArkHook 模式 |
+| --- | --- | --- | --- |
+| 前置条件 | APP 需集成 @hll/Sophon 库 | APP 是使用调试证书签名的应用 | APP 是使用调试证书签名的应用 |
+| POST 请求体 | ✓ 完整 | ✗ 系统未上报 | ✓ 完整 |
+| 实时展示 | ✓ | 响应完成后由系统批量上报，尾批可能延迟 | ✓ 实时（TCP 推送） |
+| Mock 支持 | ✓ | ✗ | ✗ |
+| 数据来源 | APP 层 Axios Hook | 系统层 NetStack Profiler | ArkTS 运行时 Hook（`http` / `rcp`） |
+| 适用场景 | APP 网络库是 Axios / 需要 Mock 功能 | 无 POST 请求体需求 / 系统级观测 | 免集成 SDK 且需要完整请求体与响应体 |
+| 额外操作 | 需在 APP 中开启 Sophon 悬浮窗的 HTTP 流量转发 | 无需额外操作 | 无需额外操作（注入后自动释放调试器） |
 
 ## 界面布局
 

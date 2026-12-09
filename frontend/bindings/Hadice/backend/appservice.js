@@ -672,6 +672,17 @@ export function GetAppVersion() {
 }
 
 /**
+ * GetArkHookCaptureStatus 获取指定设备当前的 ArkHook 会话状态。
+ * @param {string} deviceId
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function GetArkHookCaptureStatus(deviceId) {
+    return $Call.ByID(616565773, deviceId).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
+}
+
+/**
  * GetBatteryInfo 获取电池信息（兼容旧 API，默认鸿蒙）
  * @param {string} connectKey
  * @returns {$CancellablePromise<hdc$0.BatteryInfo | null>}
@@ -2120,6 +2131,18 @@ export function StartAppByPlatform(connectKey, packageName, platform) {
 }
 
 /**
+ * StartArkHookCapture 启动 ArkHook 运行时注入抓包
+ * @param {string} deviceId
+ * @param {number} pid
+ * @param {string} bundleName
+ * @param {string} processName
+ * @returns {$CancellablePromise<void>}
+ */
+export function StartArkHookCapture(deviceId, pid, bundleName, processName) {
+    return $Call.ByID(2822095643, deviceId, pid, bundleName, processName);
+}
+
+/**
  * StartCapture 开始抓包
  * @param {string} deviceId
  * @param {number} localPort
@@ -2285,6 +2308,15 @@ export function StopAllAndroidCaptures(deviceId) {
 }
 
 /**
+ * StopAllArkHookCaptures 停止指定设备由 Hadice 管理的全部 ArkHook 会话。
+ * @param {string} deviceId
+ * @returns {$CancellablePromise<number>}
+ */
+export function StopAllArkHookCaptures(deviceId) {
+    return $Call.ByID(4050039217, deviceId);
+}
+
+/**
  * StopAllHarmonyScreenMirrors 在应用退出时统一清理所有 HarmonyOS 投屏会话与设备端进程。
  * @returns {$CancellablePromise<void>}
  */
@@ -2360,6 +2392,16 @@ export function StopAppByPlatform(connectKey, packageName, platform) {
     return $Call.ByID(1274163749, connectKey, packageName, platform).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType11($result);
     }));
+}
+
+/**
+ * StopArkHookCapture 停止 ArkHook 抓包
+ * @param {string} deviceId
+ * @param {number} pid
+ * @returns {$CancellablePromise<void>}
+ */
+export function StopArkHookCapture(deviceId, pid) {
+    return $Call.ByID(22738175, deviceId, pid);
 }
 
 /**

@@ -46,7 +46,7 @@ import type {
 } from '@/types/hdc'
 import { networkCaptureAPI } from '@/lib/hdc-api/network-capture'
 
-type CaptureMode = 'sophon' | 'hiprofiler'
+type CaptureMode = 'sophon' | 'hiprofiler' | 'arkhook'
 type PanelView = 'requests' | 'webview'
 
 const CAPTURE_MODE_STORAGE_KEY = 'network-capture-mode'
@@ -54,7 +54,7 @@ const CAPTURE_MODE_STORAGE_KEY = 'network-capture-mode'
 function loadCaptureMode(): CaptureMode {
   try {
     const value = localStorage.getItem(CAPTURE_MODE_STORAGE_KEY)
-    return value === 'sophon' || value === 'hiprofiler' ? value : 'hiprofiler'
+    return value === 'sophon' || value === 'hiprofiler' || value === 'arkhook' ? value : 'hiprofiler'
   } catch {
     return 'hiprofiler'
   }
@@ -136,6 +136,10 @@ export function NetworkCapturePage(): React.JSX.Element {
     state: 'idle',
     isCapturing: false
   })
+  const [arkHookStatus, setArkHookStatus] = useState<HiProfilerCaptureStatus>({
+    state: 'idle',
+    isCapturing: false
+  })
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [singleExportRequest, setSingleExportRequest] = useState<NetworkRequest | null>(null)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
@@ -201,6 +205,10 @@ export function NetworkCapturePage(): React.JSX.Element {
   const errorCount = deviceState?.errorCount || 0
   const heartbeatInfo = deviceState?.heartbeatInfo || []
   const isHiProfilerActive = ['starting', 'capturing', 'stopping', 'waiting', 'restarting'].includes(hiProfilerStatus.state)
+  const isArkHookActive = ['starting', 'capturing', 'stopping', 'waiting', 'restarting'].includes(arkHookStatus.state)
+  const isProcessCaptureMode = captureMode === 'hiprofiler' || captureMode === 'arkhook'
+  const isProcessCaptureActive = isHiProfilerActive || isArkHookActive
+  const activeProcessStatus = captureMode === 'arkhook' ? arkHookStatus : hiProfilerStatus
   const selectedExportRequests = requests.filter(
     (request) => !request.isSessionBoundary && selectedIds.has(getNetworkRequestKey(request))
   )
@@ -346,9 +354,68 @@ export function NetworkCapturePage(): React.JSX.Element {
     }
   }, [selectedDevice, startCaptureListeners])
 
+  // ArkHook 使用独立后端状态，与 HiProfiler 状态机保持一致。
+  useEffect(() => {
+    if (!selectedDevice) {
+      setArkHookStatus({ state: 'idle', isCapturing: false })
+      return
+    }
+
+    const deviceId = selectedDevice.connectKey
+    const waitingToastId = `arkhook-waiting-${deviceId}`
+    const unsubscribe = networkCaptureAPI.onArkHookCaptureStateChanged((status) => {
+      if (status.deviceId !== deviceId) return
+      setArkHookStatus(status)
+
+      if (status.processName) {
+        setSelectedHiProfilerApp((current) => {
+          if (current && current.processName !== status.processName) return current
+          return {
+            bundleName: status.bundleName || current?.bundleName || status.processName || '',
+            appName: current?.appName || status.bundleName || status.processName || '',
+            processName: status.processName || current?.processName || '',
+            pid: status.state === 'exited' || status.state === 'waiting'
+              ? 0
+              : (status.pid || current?.pid || 0)
+          }
+        })
+      }
+
+      if (status.state === 'waiting') {
+        toast.loading('目标进程已退出，正在等待新 PID 自动恢复 ArkHook 抓包', { id: waitingToastId })
+      } else if (status.state === 'restarting') {
+        toast.loading(`检测到新 PID ${status.pid}，正在自动重新注入 ArkHook`, { id: waitingToastId })
+      } else if (status.state === 'capturing' || status.state === 'idle') {
+        toast.dismiss(waitingToastId)
+      }
+    })
+
+    networkCaptureAPI.GetArkHookCaptureStatus(deviceId)
+      .then((status) => {
+        setArkHookStatus(status)
+        if (status.processName) {
+          setSelectedHiProfilerApp({
+            bundleName: status.bundleName || status.processName,
+            appName: status.bundleName || status.processName,
+            processName: status.processName,
+            pid: status.state === 'waiting' ? 0 : (status.pid || 0)
+          })
+        }
+        if (status.isCapturing) {
+          startCaptureListeners(deviceId, false)
+        }
+      })
+      .catch(console.error)
+
+    return () => {
+      unsubscribe()
+      toast.dismiss(waitingToastId)
+    }
+  }, [selectedDevice, startCaptureListeners])
+
   // 未抓包时持续跟踪当前选中进程；进程重启后自动刷新 PID 和开始按钮可用状态。
   useEffect(() => {
-    if (!selectedDevice || !selectedHiProfilerApp?.processName || isHiProfilerActive) return
+    if (!selectedDevice || !selectedHiProfilerApp?.processName || isProcessCaptureActive) return
 
     let cancelled = false
     const refreshSelectedProcess = async (): Promise<void> => {
@@ -374,7 +441,7 @@ export function NetworkCapturePage(): React.JSX.Element {
       cancelled = true
       clearInterval(interval)
     }
-  }, [selectedDevice, selectedHiProfilerApp?.processName, isHiProfilerActive])
+  }, [selectedDevice, selectedHiProfilerApp?.processName, isProcessCaptureActive])
 
   // 开始抓包（新架构：Hadice 作为 TCP 服务器）
   const handleStartCapture = useCallback(async () => {
@@ -581,6 +648,86 @@ export function NetworkCapturePage(): React.JSX.Element {
       setHiProfilerStatus({ state: 'idle', isCapturing: false, deviceId: selectedDevice.connectKey })
     }
   }, [hiProfilerStatus.pid, selectedDevice, selectedHiProfilerApp?.pid])
+
+  // ========== ArkHook 模式的抓包处理 ==========
+
+  const handleStartArkHookCapture = useCallback(async () => {
+    if (!selectedDevice || !selectedHiProfilerApp) {
+      toast.error('请先选择一个进程')
+      return
+    }
+
+    try {
+      const processStatus = await networkCaptureAPI.GetHiProfilerProcessStatus(
+        selectedDevice.connectKey,
+        selectedHiProfilerApp.processName
+      )
+      if (!processStatus.alive || processStatus.pid <= 0) {
+        setSelectedHiProfilerApp((current) => current ? { ...current, pid: 0 } : current)
+        toast.warning('目标进程已退出，请先重新启动应用')
+        return
+      }
+
+      const targetApp = {
+        ...selectedHiProfilerApp,
+        pid: processStatus.pid
+      }
+      setSelectedHiProfilerApp(targetApp)
+      setArkHookStatus({
+        state: 'starting',
+        isCapturing: false,
+        deviceId: selectedDevice.connectKey,
+        pid: targetApp.pid,
+        bundleName: targetApp.bundleName,
+        processName: targetApp.processName
+      })
+      toast.loading('正在注入 ArkHook 抓包...', { id: 'start-arkhook' })
+      startCaptureListeners(selectedDevice.connectKey, false)
+      await networkCaptureAPI.StartArkHookCapture(
+        selectedDevice.connectKey,
+        targetApp.pid,
+        targetApp.bundleName,
+        targetApp.processName
+      )
+      setArkHookStatus((current) => current.state === 'capturing'
+        ? current
+        : {
+            state: 'capturing',
+            isCapturing: true,
+            deviceId: selectedDevice.connectKey,
+            pid: targetApp.pid,
+            bundleName: targetApp.bundleName,
+            processName: targetApp.processName
+          })
+      toast.success('ArkHook 抓包已启动', { id: 'start-arkhook' })
+    } catch (error) {
+      setArkHookStatus((current) => ({
+        ...current,
+        state: 'error',
+        isCapturing: false,
+        reason: error instanceof Error ? error.message : String(error)
+      }))
+      toast.error(`ArkHook 启动失败: ${error instanceof Error ? error.message : '未知错误'}`, { id: 'start-arkhook' })
+    }
+  }, [selectedDevice, selectedHiProfilerApp, startCaptureListeners])
+
+  const handleStopArkHookCapture = useCallback(async () => {
+    if (!selectedDevice) return
+
+    const targetPID = arkHookStatus.pid || selectedHiProfilerApp?.pid || 0
+    setArkHookStatus((current) => ({ ...current, state: 'stopping', isCapturing: false }))
+    try {
+      if (targetPID > 0) {
+        await networkCaptureAPI.StopArkHookCapture(selectedDevice.connectKey, targetPID).catch(() => {})
+      }
+      const stoppedCount = await networkCaptureAPI.StopAllArkHookCaptures(selectedDevice.connectKey)
+      toast.success(stoppedCount > 0 ? `已停止并卸载 ${stoppedCount} 个 ArkHook 会话` : 'ArkHook 抓包已停止')
+    } catch (error) {
+      toast.error(`停止失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    } finally {
+      setArkHookStatus({ state: 'idle', isCapturing: false, deviceId: selectedDevice.connectKey })
+    }
+  }, [arkHookStatus.pid, selectedDevice, selectedHiProfilerApp?.pid])
 
   const handleToggleExportSelect = useCallback((request: NetworkRequest): void => {
     const key = getNetworkRequestKey(request)
@@ -975,14 +1122,15 @@ export function NetworkCapturePage(): React.JSX.Element {
           <Select
             value={captureMode}
             onValueChange={(v) => setCaptureMode(v as CaptureMode)}
-            disabled={isHiProfilerActive}
+            disabled={isProcessCaptureActive}
           >
-            <SelectTrigger className="w-[130px] h-9">
+            <SelectTrigger className="w-[136px] h-9">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="sophon">Sophon模式</SelectItem>
               <SelectItem value="hiprofiler">HiProfiler模式</SelectItem>
+              <SelectItem value="arkhook">ArkHook模式</SelectItem>
             </SelectContent>
           </Select>
 
@@ -1028,13 +1176,13 @@ export function NetworkCapturePage(): React.JSX.Element {
             </div>
           </div>
 
-          {/* HiProfiler 抓包 / Sophon 看网页：都需要选进程 */}
-          {(captureMode === 'hiprofiler' || panelView === 'webview') && (
+          {/* HiProfiler / ArkHook 抓包 / Sophon 看网页：都需要选进程 */}
+          {(isProcessCaptureMode || panelView === 'webview') && (
             <HarmonyProcessSelect
               deviceId={selectedDevice.connectKey}
               value={selectedHiProfilerApp}
               onChange={setSelectedHiProfilerApp}
-              disabled={captureMode === 'hiprofiler' && isHiProfilerActive}
+              disabled={isProcessCaptureMode && isProcessCaptureActive}
             />
           )}
 
@@ -1078,28 +1226,38 @@ export function NetworkCapturePage(): React.JSX.Element {
           </Button>
 
           {/* 开始/停止按钮 */}
-          {captureMode === 'hiprofiler' ? (
-            hiProfilerStatus.state === 'capturing' ? (
-              <Button variant="destructive" size="sm" onClick={handleStopHiProfilerCapture} className="gap-2">
+          {isProcessCaptureMode ? (
+            activeProcessStatus.state === 'capturing' ? (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
+                className="gap-2"
+              >
                 <Square className="h-4 w-4" />
                 <span>停止抓包</span>
               </Button>
-            ) : hiProfilerStatus.state === 'waiting' ? (
-              <Button variant="destructive" size="sm" onClick={handleStopHiProfilerCapture} className="gap-2">
+            ) : activeProcessStatus.state === 'waiting' ? (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
+                className="gap-2"
+              >
                 <Square className="h-4 w-4" />
                 <span>停止等待</span>
               </Button>
-            ) : hiProfilerStatus.state === 'restarting' ? (
+            ) : activeProcessStatus.state === 'restarting' ? (
               <Button size="sm" className="gap-2" disabled>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>恢复中</span>
               </Button>
-            ) : hiProfilerStatus.state === 'starting' ? (
+            ) : activeProcessStatus.state === 'starting' ? (
               <Button size="sm" className="gap-2" disabled>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>启动中</span>
               </Button>
-            ) : hiProfilerStatus.state === 'stopping' ? (
+            ) : activeProcessStatus.state === 'stopping' ? (
               <Button variant="destructive" size="sm" className="gap-2" disabled>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>停止中</span>
@@ -1107,7 +1265,7 @@ export function NetworkCapturePage(): React.JSX.Element {
             ) : (
               <Button
                 size="sm"
-                onClick={handleStartHiProfilerCapture}
+                onClick={captureMode === 'arkhook' ? handleStartArkHookCapture : handleStartHiProfilerCapture}
                 className="gap-2"
                 disabled={!selectedHiProfilerApp || selectedHiProfilerApp.pid <= 0}
               >
@@ -1213,12 +1371,12 @@ export function NetworkCapturePage(): React.JSX.Element {
             <span>已选: <span className="font-mono">{selectedIds.size}</span> 个</span>
           </>
         )}
-        {selectedHiProfilerApp && (captureMode === 'hiprofiler' || panelView === 'webview') && (
+        {selectedHiProfilerApp && (isProcessCaptureMode || panelView === 'webview') && (
           <>
             <span>|</span>
             <span>进程: <span className="font-mono">{selectedHiProfilerApp.processName}</span></span>
             <span>PID: <span className="font-mono">{selectedHiProfilerApp.pid || '-'}</span></span>
-            {captureMode === 'hiprofiler' && hiProfilerStatus.state === 'waiting'
+            {isProcessCaptureMode && activeProcessStatus.state === 'waiting'
               ? <span className="text-amber-500">等待进程重启</span>
               : selectedHiProfilerApp.pid <= 0 && <span className="text-amber-500">进程已退出</span>}
           </>
