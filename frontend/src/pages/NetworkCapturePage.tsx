@@ -6,14 +6,10 @@ import {
   Square,
   Loader2,
   Download,
-  Trash2,
-  Search,
   Wand2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDeviceStore } from '@/store/deviceStore'
 import { captureEvent } from '@/lib/posthog'
@@ -32,6 +28,7 @@ import { HarmonyProcessSelect } from '@/components/hiprofiler/HarmonyProcessSele
 import { HarmonyWebViewPanel } from '@/components/hiprofiler/HarmonyWebViewPanel'
 import { getNetworkRequestKey } from '@/lib/network-request-key'
 import { buildNetworkRequestUrl, escapeRegexLiteral } from '@/lib/network-url'
+import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
 import { hydrateHarmonyCaptureApp } from '@/lib/capture-selected-app'
 import { useCaptureSelectedAppStore } from '@/store/captureSelectedAppStore'
 import type {
@@ -50,13 +47,24 @@ type CaptureMode = 'sophon' | 'hiprofiler' | 'arkhook'
 type PanelView = 'requests' | 'webview'
 
 const CAPTURE_MODE_STORAGE_KEY = 'network-capture-mode'
+const CAPTURE_MODE_ARKHOOK_MIGRATED_KEY = 'network-capture-mode-migrated-arkhook-v1'
 
 function loadCaptureMode(): CaptureMode {
   try {
     const value = localStorage.getItem(CAPTURE_MODE_STORAGE_KEY)
-    return value === 'sophon' || value === 'hiprofiler' || value === 'arkhook' ? value : 'hiprofiler'
+    const migrated = localStorage.getItem(CAPTURE_MODE_ARKHOOK_MIGRATED_KEY) === '1'
+
+    if (!migrated) {
+      localStorage.setItem(CAPTURE_MODE_ARKHOOK_MIGRATED_KEY, '1')
+      if (value === 'hiprofiler' || !value) {
+        localStorage.setItem(CAPTURE_MODE_STORAGE_KEY, 'arkhook')
+        return 'arkhook'
+      }
+    }
+
+    return value === 'arkhook' || value === 'hiprofiler' || value === 'sophon' ? value : 'arkhook'
   } catch {
-    return 'hiprofiler'
+    return 'arkhook'
   }
 }
 
@@ -869,12 +877,13 @@ export function NetworkCapturePage(): React.JSX.Element {
   const duration = startTime ? Date.now() - startTime : 0
 
   /**
-   * 搜索匹配函数
+   * 搜索匹配函数（支持多关键字空格/逗号/竖线分隔取并集，以及正则模式）
    */
   const performSearch = useCallback((query: string, regexMode: boolean, requests: NetworkRequest[]): void => {
     if (!selectedDevice) return
 
-    if (!query.trim()) {
+    const regex = buildSearchRegex(query, regexMode)
+    if (!regex) {
       storeSetSearchMatches(selectedDevice.connectKey, new Map())
       return
     }
@@ -888,120 +897,40 @@ export function NetworkCapturePage(): React.JSX.Element {
       matches: Array<{ start: number; end: number; text: string }>
     }>()
 
-    // 创建正则表达式的辅助函数
-    const createRegex = (): RegExp | null => {
-      if (!regexMode) return null
-      try {
-        return new RegExp(query, 'gi')
-      } catch (e) {
-        return null
-      }
-    }
-
-    // 查找所有匹配的辅助函数
-    const findAllMatches = (text: string, regex: RegExp | null): Array<{ start: number; end: number; text: string }> => {
-      const result: Array<{ start: number; end: number; text: string }> = []
-      if (!regex) return result
-      
-      regex.lastIndex = 0
-      let match
-      while ((match = regex.exec(text)) !== null) {
-        result.push({
-          start: match.index,
-          end: match.index + match[0].length,
-          text: match[0]
-        })
-      }
-      return result
-    }
-
     for (const request of requests) {
       const requestKey = getNetworkRequestKey(request)
-      
-      const result: {
-        urlMatch: boolean
-        requestBodyMatch: boolean
-        responseBodyMatch: boolean
-        requestHeadersMatch: boolean
-        requestParamsMatch: boolean
-        matches: Array<{ start: number; end: number; text: string }>
-      } = {
+      const result = {
         urlMatch: false,
         requestBodyMatch: false,
         responseBodyMatch: false,
         requestHeadersMatch: false,
         requestParamsMatch: false,
-        matches: []
+        matches: [] as Array<{ start: number; end: number; text: string }>
       }
 
-      // 搜索URL
+      // 搜索 URL
       const url = request.fullUrl || request.url || ''
-      if (regexMode) {
-        const urlRegex = createRegex()
-        if (urlRegex) {
-          const urlMatches = findAllMatches(url, urlRegex)
-          if (urlMatches.length > 0) {
-            result.urlMatch = true
-            result.matches.push(...urlMatches)
-          }
-        }
-      } else {
-        const index = url.toLowerCase().indexOf(query.toLowerCase())
-        if (index !== -1) {
-          result.urlMatch = true
-          result.matches.push({
-            start: index,
-            end: index + query.length,
-            text: query
-          })
-        }
+      const urlMatches = findSearchMatches(url, regex)
+      if (urlMatches.length > 0) {
+        result.urlMatch = true
+        result.matches.push(...urlMatches)
       }
 
-      // 搜索request-body
+      // 搜索 request-body
       if (request.requestBody) {
-        if (regexMode) {
-          const bodyRegex = createRegex()
-          if (bodyRegex) {
-            const bodyMatches = findAllMatches(request.requestBody, bodyRegex)
-            if (bodyMatches.length > 0) {
-              result.requestBodyMatch = true
-              result.matches.push(...bodyMatches)
-            }
-          }
-        } else {
-          const index = request.requestBody.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) {
-            result.requestBodyMatch = true
-            result.matches.push({
-              start: index,
-              end: index + query.length,
-              text: query
-            })
-          }
+        const bodyMatches = findSearchMatches(request.requestBody, regex)
+        if (bodyMatches.length > 0) {
+          result.requestBodyMatch = true
+          result.matches.push(...bodyMatches)
         }
       }
 
-      // 搜索response-body
+      // 搜索 response-body
       if (request.responseBody) {
-        if (regexMode) {
-          const bodyRegex = createRegex()
-          if (bodyRegex) {
-            const bodyMatches = findAllMatches(request.responseBody, bodyRegex)
-            if (bodyMatches.length > 0) {
-              result.responseBodyMatch = true
-              result.matches.push(...bodyMatches)
-            }
-          }
-        } else {
-          const index = request.responseBody.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) {
-            result.responseBodyMatch = true
-            result.matches.push({
-              start: index,
-              end: index + query.length,
-              text: query
-            })
-          }
+        const bodyMatches = findSearchMatches(request.responseBody, regex)
+        if (bodyMatches.length > 0) {
+          result.responseBodyMatch = true
+          result.matches.push(...bodyMatches)
         }
       }
 
@@ -1010,25 +939,10 @@ export function NetworkCapturePage(): React.JSX.Element {
         const headersText = Object.entries(request.requestHeaders)
           .map(([k, v]) => `${k}: ${v}`)
           .join('\n')
-        if (regexMode) {
-          const headersRegex = createRegex()
-          if (headersRegex) {
-            const headersMatches = findAllMatches(headersText, headersRegex)
-            if (headersMatches.length > 0) {
-              result.requestHeadersMatch = true
-              result.matches.push(...headersMatches)
-            }
-          }
-        } else {
-          const index = headersText.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) {
-            result.requestHeadersMatch = true
-            result.matches.push({
-              start: index,
-              end: index + query.length,
-              text: query
-            })
-          }
+        const headersMatches = findSearchMatches(headersText, regex)
+        if (headersMatches.length > 0) {
+          result.requestHeadersMatch = true
+          result.matches.push(...headersMatches)
         }
       }
 
@@ -1037,25 +951,10 @@ export function NetworkCapturePage(): React.JSX.Element {
         const paramsText = Object.entries(request.requestParams)
           .map(([k, v]) => `${k}: ${v}`)
           .join('\n')
-        if (regexMode) {
-          const paramsRegex = createRegex()
-          if (paramsRegex) {
-            const paramsMatches = findAllMatches(paramsText, paramsRegex)
-            if (paramsMatches.length > 0) {
-              result.requestParamsMatch = true
-              result.matches.push(...paramsMatches)
-            }
-          }
-        } else {
-          const index = paramsText.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) {
-            result.requestParamsMatch = true
-            result.matches.push({
-              start: index,
-              end: index + query.length,
-              text: query
-            })
-          }
+        const paramsMatches = findSearchMatches(paramsText, regex)
+        if (paramsMatches.length > 0) {
+          result.requestParamsMatch = true
+          result.matches.push(...paramsMatches)
         }
       }
 
@@ -1109,202 +1008,176 @@ export function NetworkCapturePage(): React.JSX.Element {
 
   return (
     <div className="p-6 h-full flex flex-col overflow-hidden">
-      {/* 标题栏 - 标题和操作按钮在一行 */}
-      <div className="mb-4 flex-shrink-0 flex items-center justify-between">
-        <h1 className="text-2xl font-bold flex items-center gap-3">
-          <Globe className="h-6 w-6 text-primary" />
-          鸿蒙抓包
-          <WindowToggleButton />
-            <HelpToggleButton />
-        </h1>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* 模式切换 */}
-          <Select
-            value={captureMode}
-            onValueChange={(v) => setCaptureMode(v as CaptureMode)}
-            disabled={isProcessCaptureActive}
-          >
-            <SelectTrigger className="w-[136px] h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="sophon">Sophon模式</SelectItem>
-              <SelectItem value="hiprofiler">HiProfiler模式</SelectItem>
-              <SelectItem value="arkhook">ArkHook模式</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* 搜索组件 */}
-          <div className="relative">
-            <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground z-10" />
-            <Input
-              type="text"
-              placeholder="搜索..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-40 w-[280px] h-9"
-            />
-            <div className="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center gap-1">
-              <div className="flex items-center gap-1">
-                <Checkbox
-                  id="regex-mode"
-                  checked={isRegexMode}
-                  onCheckedChange={(checked) => setIsRegexMode(checked === true)}
-                  className="h-4 w-4"
-                />
-                <label
-                  htmlFor="regex-mode"
-                  className="text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap"
-                >
-                  正则
-                </label>
-              </div>
-              <div className="flex items-center gap-1">
-                <Checkbox
-                  id="filter-mode"
-                  checked={isFilterMode}
-                  onCheckedChange={(checked) => setIsFilterMode(checked === true)}
-                  className="h-4 w-4"
-                />
-                <label
-                  htmlFor="filter-mode"
-                  className="text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap"
-                >
-                  过滤
-                </label>
-              </div>
-            </div>
+      {/* 标题栏：左=标题与一级视图切换，右=当前视图上下文控制区 */}
+      <div className="mb-4 flex-shrink-0 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <h1 className="text-xl font-bold flex items-center gap-2.5 whitespace-nowrap">
+            <Globe className="h-5 w-5 text-primary" />
+            鸿蒙抓包
+          </h1>
+          <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5">
+            <button
+              type="button"
+              onClick={() => setPanelView('requests')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                panelView === 'requests'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>网络请求</span>
+              {requests.length > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-0.2 font-mono text-[10px] text-muted-foreground">
+                  {requests.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelView('webview')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                panelView === 'webview'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>WebView 网页</span>
+            </button>
           </div>
+          <div className="flex items-center gap-1">
+            <WindowToggleButton />
+            <HelpToggleButton />
+          </div>
+        </div>
 
-          {/* HiProfiler / ArkHook 抓包 / Sophon 看网页：都需要选进程 */}
-          {(isProcessCaptureMode || panelView === 'webview') && (
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {panelView === 'webview' ? (
+            /* 网页视图：仅保留进程选择器，隐藏无关的抓包模式与启停按钮 */
             <HarmonyProcessSelect
               deviceId={selectedDevice.connectKey}
               value={selectedHiProfilerApp}
               onChange={setSelectedHiProfilerApp}
-              disabled={isProcessCaptureMode && isProcessCaptureActive}
+              disabled={false}
             />
-          )}
-
-          <div className="flex items-center rounded-md border p-0.5">
-            <Button
-              variant={panelView === 'requests' ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setPanelView('requests')}
-            >
-              请求
-            </Button>
-            <Button
-              variant={panelView === 'webview' ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setPanelView('webview')}
-            >
-              网页
-            </Button>
-          </div>
-
-          {/* Mock 按钮（Sophon / HiProfiler 均可打开配置面板） */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              captureEvent(
-                captureMode === 'sophon'
-                  ? 'harmony sophon mock config opened'
-                  : 'harmony hiprofiler mock config opened'
-              )
-              setMockConfigDraft(null)
-              setMockInitialTestUrl('')
-              setMockConfigDialogOpen(true)
-            }}
-            className="gap-2"
-          >
-            <Wand2 className="h-4 w-4" />
-            <span>Mock</span>
-          </Button>
-
-          {/* 开始/停止按钮 */}
-          {isProcessCaptureMode ? (
-            activeProcessStatus.state === 'capturing' ? (
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
-                className="gap-2"
-              >
-                <Square className="h-4 w-4" />
-                <span>停止抓包</span>
-              </Button>
-            ) : activeProcessStatus.state === 'waiting' ? (
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
-                className="gap-2"
-              >
-                <Square className="h-4 w-4" />
-                <span>停止等待</span>
-              </Button>
-            ) : activeProcessStatus.state === 'restarting' ? (
-              <Button size="sm" className="gap-2" disabled>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>恢复中</span>
-              </Button>
-            ) : activeProcessStatus.state === 'starting' ? (
-              <Button size="sm" className="gap-2" disabled>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>启动中</span>
-              </Button>
-            ) : activeProcessStatus.state === 'stopping' ? (
-              <Button variant="destructive" size="sm" className="gap-2" disabled>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>停止中</span>
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                onClick={captureMode === 'arkhook' ? handleStartArkHookCapture : handleStartHiProfilerCapture}
-                className="gap-2"
-                disabled={!selectedHiProfilerApp || selectedHiProfilerApp.pid <= 0}
-              >
-                <Play className="h-4 w-4" />
-                <span>开始抓包</span>
-              </Button>
-            )
           ) : (
-            captureStatus.isCapturing ? (
-              <Button variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2">
-                <Square className="h-4 w-4" />
-                <span>停止抓包</span>
+            <>
+              {/* 模式切换 */}
+              <Select
+                value={captureMode}
+                onValueChange={(v) => setCaptureMode(v as CaptureMode)}
+                disabled={isProcessCaptureActive}
+              >
+                <SelectTrigger className="w-[136px] h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="arkhook">ArkHook模式</SelectItem>
+                  <SelectItem value="hiprofiler">HiProfiler模式</SelectItem>
+                  <SelectItem value="sophon">Sophon模式</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {/* HiProfiler / ArkHook 抓包需要选进程 */}
+              {isProcessCaptureMode && (
+                <HarmonyProcessSelect
+                  deviceId={selectedDevice.connectKey}
+                  value={selectedHiProfilerApp}
+                  onChange={setSelectedHiProfilerApp}
+                  disabled={isProcessCaptureActive}
+                />
+              )}
+
+              {/* 主操作：开始/停止抓包 */}
+              {isProcessCaptureMode ? (
+                activeProcessStatus.state === 'capturing' ? (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
+                    className="gap-2 h-9"
+                  >
+                    <Square className="h-4 w-4" />
+                    <span>停止抓包</span>
+                  </Button>
+                ) : activeProcessStatus.state === 'waiting' ? (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
+                    className="gap-2 h-9"
+                  >
+                    <Square className="h-4 w-4" />
+                    <span>停止等待</span>
+                  </Button>
+                ) : activeProcessStatus.state === 'restarting' ? (
+                  <Button size="sm" className="gap-2 h-9" disabled>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>恢复中</span>
+                  </Button>
+                ) : activeProcessStatus.state === 'starting' ? (
+                  <Button size="sm" className="gap-2 h-9" disabled>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>启动中</span>
+                  </Button>
+                ) : activeProcessStatus.state === 'stopping' ? (
+                  <Button variant="destructive" size="sm" className="gap-2 h-9" disabled>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>停止中</span>
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={captureMode === 'arkhook' ? handleStartArkHookCapture : handleStartHiProfilerCapture}
+                    className="gap-2 h-9"
+                    disabled={!selectedHiProfilerApp || selectedHiProfilerApp.pid <= 0}
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>开始抓包</span>
+                  </Button>
+                )
+              ) : (
+                captureStatus.isCapturing ? (
+                  <Button variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2 h-9">
+                    <Square className="h-4 w-4" />
+                    <span>停止抓包</span>
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={handleStartCapture} className="gap-2 h-9">
+                    <Play className="h-4 w-4" />
+                    <span>开始抓包</span>
+                  </Button>
+                )
+              )}
+
+              {/* Mock 仅在 Sophon 模式下生效 */}
+              {captureMode === 'sophon' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    captureEvent('harmony sophon mock config opened')
+                    setMockConfigDraft(null)
+                    setMockInitialTestUrl('')
+                    setMockConfigDialogOpen(true)
+                  }}
+                  className="gap-1.5 h-9"
+                >
+                  <Wand2 className="h-4 w-4" />
+                  <span>Mock</span>
+                </Button>
+              )}
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportClick}
+                className="h-9 px-2.5"
+                title="导出网络请求"
+              >
+                <Download className="h-4 w-4" />
               </Button>
-            ) : (
-              <Button size="sm" onClick={handleStartCapture} className="gap-2">
-                <Play className="h-4 w-4" />
-                <span>开始抓包</span>
-              </Button>
-            )
+            </>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleClearRequests}
-            className="gap-2"
-            disabled={panelView === 'webview'}
-            title={panelView === 'webview' ? '网页视图不可删除请求' : '删除已选请求'}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportClick}
-            className="gap-1.5"
-            title="导出网络请求"
-          >
-            <Download className="h-4 w-4" />
-          </Button>
         </div>
       </div>
 
@@ -1345,6 +1218,12 @@ export function NetworkCapturePage(): React.JSX.Element {
                 onExportRequest={handleExportSingleRequest}
                 onMockRequest={handleMockSingleRequest}
                 onCollapsePanel={controls.collapseLeft}
+                onSearchQueryChange={setSearchQuery}
+                onIsRegexModeChange={setIsRegexMode}
+                onIsFilterModeChange={setIsFilterMode}
+                onDeleteSelected={handleClearRequests}
+                onExportSelected={handleExportClick}
+                onClearSelection={() => setSelectedIds(new Set())}
               />
             </Card>
           )}
@@ -1362,15 +1241,15 @@ export function NetworkCapturePage(): React.JSX.Element {
         />
       )}
 
-      {/* 底部状态栏 - 一行显示 */}
-      <div className="mt-4 flex-shrink-0 flex items-center gap-4 text-xs text-muted-foreground">
+      {/* 底部状态栏 - 精简上下文信息 */}
+      <div className="mt-3 flex-shrink-0 flex items-center gap-3 text-xs text-muted-foreground">
+        <span>
+          模式: <span className="font-medium text-foreground">
+            {captureMode === 'arkhook' ? 'ArkHook' : captureMode === 'hiprofiler' ? 'HiProfiler' : 'Sophon'}
+          </span>
+        </span>
+        <span>|</span>
         <span>请求数: <span className="font-mono">{requests.length}</span></span>
-        {selectedIds.size > 0 && (
-          <>
-            <span>|</span>
-            <span>已选: <span className="font-mono">{selectedIds.size}</span> 个</span>
-          </>
-        )}
         {selectedHiProfilerApp && (isProcessCaptureMode || panelView === 'webview') && (
           <>
             <span>|</span>
@@ -1381,8 +1260,12 @@ export function NetworkCapturePage(): React.JSX.Element {
               : selectedHiProfilerApp.pid <= 0 && <span className="text-amber-500">进程已退出</span>}
           </>
         )}
-        <span>|</span>
-        {renderHeartbeatStatus()}
+        {captureMode === 'sophon' && heartbeatInfo.length > 0 && (
+          <>
+            <span>|</span>
+            {renderHeartbeatStatus()}
+          </>
+        )}
       </div>
 
       <ExportNetworkDialog

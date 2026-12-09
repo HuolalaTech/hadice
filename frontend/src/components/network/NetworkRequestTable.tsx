@@ -1,6 +1,21 @@
 import React, { useEffect, useLayoutEffect, useRef, useMemo, useCallback, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Eraser, X, Clock, Star, PanelLeftClose, ListFilter, Globe } from 'lucide-react'
+import {
+  Eraser,
+  X,
+  Clock,
+  Star,
+  PanelLeftClose,
+  ListFilter,
+  Globe,
+  Search,
+  Regex,
+  Filter,
+  Scissors,
+  ArrowDownToLine,
+  Download,
+  Trash2
+} from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,6 +27,7 @@ import {
 } from '@/components/ui/context-menu'
 import { getNetworkRequestKey } from '@/lib/network-request-key'
 import { buildNetworkRequestUrl, decodeNetworkUrlForDisplay, stripUrlForFavorite } from '@/lib/network-url'
+import { splitTextForHighlight } from '@/lib/network-search'
 import { openWebPeek } from '@/lib/open-web-peek'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
@@ -61,6 +77,14 @@ interface NetworkRequestTableProps {
   onMockRequest?: (request: NetworkRequest) => void
   /** 折叠左侧列表面板（Task 5/6 接按钮） */
   onCollapsePanel?: () => void
+  /** 传入后在列表顶部启用内置搜索与筛选工具栏（替代页面顶栏搜索框） */
+  onSearchQueryChange?: (query: string) => void
+  onIsRegexModeChange?: (enabled: boolean) => void
+  onIsFilterModeChange?: (enabled: boolean) => void
+  /** 勾选请求时的上下文批量操作 */
+  onDeleteSelected?: () => void
+  onExportSelected?: () => void
+  onClearSelection?: () => void
 }
 
 // ======================================================================
@@ -399,26 +423,21 @@ interface HighlightTextProps {
 }
 
 const HighlightText = React.memo(function HighlightText({ text, searchQuery, isRegexMode }: HighlightTextProps): React.JSX.Element {
-  if (!searchQuery.trim()) return <>{text}</>
-  try {
-    if (isRegexMode) {
-      const regex = new RegExp(searchQuery, 'gi')
-      const parts: Array<{ text: string; isMatch: boolean }> = []
-      let lastIndex = 0; let match
-      regex.lastIndex = 0
-      while ((match = regex.exec(text)) !== null) {
-        if (match.index > lastIndex) parts.push({ text: text.substring(lastIndex, match.index), isMatch: false })
-        parts.push({ text: match[0], isMatch: true })
-        lastIndex = match.index + match[0].length
-      }
-      if (lastIndex < text.length) parts.push({ text: text.substring(lastIndex), isMatch: false })
-      if (parts.length === 0) return <>{text}</>
-      return <>{parts.map((p, i) => p.isMatch ? <span key={i} className="bg-yellow-400 text-yellow-900 font-semibold">{p.text}</span> : <span key={i}>{p.text}</span>)}</>
-    }
-    const idx = text.toLowerCase().indexOf(searchQuery.toLowerCase())
-    if (idx === -1) return <>{text}</>
-    return <>{text.substring(0, idx)}<span className="bg-yellow-400 text-yellow-900 font-semibold">{text.substring(idx, idx + searchQuery.length)}</span>{text.substring(idx + searchQuery.length)}</>
-  } catch { return <>{text}</> }
+  const parts = splitTextForHighlight(text, searchQuery, isRegexMode)
+  if (!parts) return <>{text}</>
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.isMatch ? (
+          <span key={i} className="bg-yellow-400 text-yellow-900 font-semibold">
+            {p.text}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        )
+      )}
+    </>
+  )
 })
 
 // ======================================================================
@@ -696,11 +715,15 @@ export function NetworkRequestTable({
   onToggleSelect, onToggleSelectAll,
   onExportRequest, onDeleteRequest, onMockRequest,
   onCollapsePanel,
+  onSearchQueryChange, onIsRegexModeChange, onIsFilterModeChange,
+  onDeleteSelected, onExportSelected, onClearSelection,
 }: NetworkRequestTableProps): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const prevCountRef = useRef(0)
   const urlExtractContainerRef = useRef<HTMLDivElement>(null)
+  const urlExtractPopoverRef = useRef<HTMLDivElement>(null)
   const urlExtractDraftRef = useRef<HTMLInputElement>(null)
+  const [urlExtractOpen, setUrlExtractOpen] = useState(false)
   const theme = useThemeStore((s) => s.theme)
   const favorites = useNetworkFavoriteStore(s => s.favorites)
   const favoritesFilterOn = useNetworkFavoriteStore(s => s.favoritesFilterOn)
@@ -788,6 +811,16 @@ export function NetworkRequestTable({
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [showUrlExtractHistory])
+
+  useEffect(() => {
+    if (!urlExtractOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (urlExtractPopoverRef.current?.contains(event.target as Node)) return
+      setUrlExtractOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [urlExtractOpen])
 
   // ---- Memoize sorted + filtered items -----------------------------------
   // 过滤顺序：先收藏 → 再 search
@@ -1060,39 +1093,369 @@ export function NetworkRequestTable({
     ? (favorites.length === 0 ? '在请求行点击星标即可收藏' : '请尝试关闭「仅显示收藏」或调整搜索')
     : (isFilterMode && searchQuery.trim() ? '请尝试其他搜索关键词' : '开始抓包后将显示网络请求列表')
 
+  const useIntegratedToolbar = typeof onSearchQueryChange === 'function'
+  const selectedCount = selectedIds?.size || 0
+
   // ---- Render ------------------------------------------------------------
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Fixed header */}
-      <div className="sticky top-0 z-10 bg-card border-b border-border shadow-sm flex-shrink-0">
-        <div className={`grid ${showExportCheckboxes ? 'grid-cols-[28px_1fr]' : 'grid-cols-[48px_1fr]'} gap-3 h-10 px-3 items-center`}>
-          {showExportCheckboxes ? (
-            <>
-              <div className="flex items-center justify-center p-1 -m-1">
-                <Checkbox
-                  id="select-all"
-                  checked={allVisibleSelected}
-                  onCheckedChange={() => onToggleSelectAll?.()}
-                  className="h-4 w-4"
-                  disabled={visibleRequests.length === 0}
-                />
+      {useIntegratedToolbar ? (
+        <div className="sticky top-0 z-10 bg-card border-b border-border flex-shrink-0">
+          {/* Row 1: 搜索 + 图标筛选开关 + URL 提取 Popover + 视图控制 */}
+          <div className="flex items-center gap-1.5 px-2.5 py-2 border-b border-border/60">
+            <div className="relative flex-1 min-w-0">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchQueryChange(e.target.value)}
+                placeholder={isRegexMode ? '正则搜索 URL / Header / Body...' : '搜索关键字（空格/逗号分隔取并集）...'}
+                style={
+                  theme === 'dark'
+                    ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
+                    : undefined
+                }
+                className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-[98px] text-xs outline-none transition-colors focus:border-ring placeholder:text-muted-foreground"
+              />
+              <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => onSearchQueryChange('')}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title="清空搜索"
+                    aria-label="清空搜索"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onIsRegexModeChange?.(!isRegexMode)}
+                  className={cn(
+                    'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                    isRegexMode
+                      ? 'bg-primary/15 text-primary'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                  title={isRegexMode ? '正则匹配：已开启' : '正则匹配：已关闭'}
+                  aria-label="正则匹配"
+                  aria-pressed={isRegexMode}
+                >
+                  <Regex className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onIsFilterModeChange?.(!isFilterMode)}
+                  className={cn(
+                    'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                    isFilterMode
+                      ? 'bg-primary/15 text-primary'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                  title={isFilterMode ? '仅显示匹配项：已开启' : '仅显示匹配项：已关闭'}
+                  aria-label="仅显示匹配项"
+                  aria-pressed={isFilterMode}
+                >
+                  <Filter className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFavoritesFilterOn(!favoritesFilterOn)}
+                  className={cn(
+                    'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                    favoritesFilterOn
+                      ? 'bg-amber-500/15 text-amber-500'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                  title={favoritesFilterOn ? '仅显示收藏：已开启' : '仅显示收藏：已关闭'}
+                  aria-label="仅显示收藏"
+                  aria-pressed={favoritesFilterOn}
+                >
+                  <Star className={cn('h-3.5 w-3.5', favoritesFilterOn && 'fill-current')} />
+                </button>
               </div>
-              <div className="flex items-center gap-2 min-w-0">
-                {urlHeaderLeft}
-                {headerActions}
+            </div>
+
+            {/* URL 正则提取 Popover */}
+            <div ref={urlExtractPopoverRef} className="relative shrink-0">
+              <Button
+                type="button"
+                variant={urlExtractPatterns.length > 0 ? 'secondary' : 'ghost'}
+                size="sm"
+                className={cn(
+                  'h-8 px-2 gap-1 text-xs',
+                  urlExtractPatterns.length > 0 && 'text-primary'
+                )}
+                onClick={() => {
+                  setUrlExtractOpen((open) => !open)
+                  setTimeout(() => urlExtractDraftRef.current?.focus(), 0)
+                }}
+                title="配置 URL 展示名正则提取（不影响右侧完整详情）"
+              >
+                <Scissors className="h-3.5 w-3.5" />
+                {urlExtractPatterns.length > 0 && (
+                  <span className="font-mono text-[11px]">{urlExtractPatterns.length}</span>
+                )}
+              </Button>
+              {urlExtractOpen && (
+                <div className="absolute right-0 top-full mt-1.5 z-50 w-80 rounded-lg border border-border bg-popover p-3 shadow-lg">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-medium text-popover-foreground">URL 展示名正则提取</span>
+                    {urlExtractPatterns.length > 0 && (
+                      <button
+                        type="button"
+                        className="text-[11px] text-muted-foreground hover:text-foreground"
+                        onClick={clearUrlExtractPatterns}
+                      >
+                        清除全部
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <input
+                      ref={urlExtractDraftRef}
+                      value={urlExtractDraft}
+                      onChange={(e) => setUrlExtractDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ',') {
+                          e.preventDefault()
+                          addUrlExtractPattern(urlExtractDraft)
+                        } else if (e.key === 'Escape') {
+                          setUrlExtractOpen(false)
+                        }
+                      }}
+                      placeholder="输入正则后回车添加，如 _m=([^&]+)"
+                      style={
+                        theme === 'dark'
+                          ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
+                          : undefined
+                      }
+                      className={cn(
+                        'h-7 flex-1 min-w-0 rounded border bg-background px-2 text-xs font-mono outline-none',
+                        urlExtractDraftInvalid ? 'border-red-500' : 'border-input focus:border-ring'
+                      )}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 px-2 text-xs"
+                      disabled={!urlExtractDraft.trim() || urlExtractDraftInvalid}
+                      onClick={() => addUrlExtractPattern(urlExtractDraft)}
+                    >
+                      添加
+                    </Button>
+                  </div>
+                  {urlExtractDraftInvalid && (
+                    <p className="text-[11px] text-red-500 mb-2">正则表达式语法无效</p>
+                  )}
+                  {urlExtractPatterns.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                      {urlExtractPatterns.map((pattern) => (
+                        <span
+                          key={pattern}
+                          className="inline-flex max-w-full items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono text-foreground"
+                          title={pattern}
+                        >
+                          <span className="truncate">{pattern}</span>
+                          <button
+                            type="button"
+                            className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                            onClick={() => removeUrlExtractPattern(pattern)}
+                            aria-label={`删除正则 ${pattern}`}
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {urlExtractHistory.length > 0 && (
+                    <div className="border-t border-border pt-2">
+                      <div className="text-[11px] text-muted-foreground mb-1">历史记录</div>
+                      <div className="max-h-36 overflow-y-auto space-y-0.5">
+                        {urlExtractHistory.map((item) => (
+                          <div
+                            key={item}
+                            className="flex items-center gap-1.5 rounded px-1.5 py-1 cursor-pointer hover:bg-accent"
+                            onClick={() => addUrlExtractPattern(item)}
+                          >
+                            <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{item}</span>
+                            <button
+                              type="button"
+                              className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/50 hover:text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleRemoveUrlExtractHistory(item)
+                              }}
+                              aria-label={`删除历史 ${item}`}
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              variant={autoScrollEnabled ? 'secondary' : 'ghost'}
+              size="icon"
+              className={cn('h-8 w-8 shrink-0', autoScrollEnabled && 'text-primary')}
+              title={autoScrollEnabled ? '自动滚动：已开启' : '自动滚动：已关闭'}
+              aria-label="自动滚动"
+              aria-pressed={autoScrollEnabled}
+              onClick={() => setAutoScrollEnabled(!autoScrollEnabled)}
+            >
+              <ArrowDownToLine className="h-3.5 w-3.5" />
+            </Button>
+
+            {onClearAll && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                title="清空全部请求"
+                aria-label="清空全部请求"
+                onClick={onClearAll}
+                disabled={requests.length === 0}
+              >
+                <Eraser className="h-3.5 w-3.5" />
+              </Button>
+            )}
+
+            {onCollapsePanel && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                title="折叠列表"
+                aria-label="折叠列表"
+                onClick={onCollapsePanel}
+              >
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+
+          {/* Row 2: 列表头 / 勾选时的上下文批量操作条 */}
+          <div
+            className={cn(
+              'flex items-center gap-2.5 h-8 px-3 text-xs transition-colors',
+              selectedCount > 0 ? 'bg-primary/5' : 'bg-muted/20'
+            )}
+          >
+            {showExportCheckboxes && (
+              <Checkbox
+                id="select-all"
+                checked={allVisibleSelected}
+                onCheckedChange={() => onToggleSelectAll?.()}
+                className="h-3.5 w-3.5"
+                disabled={visibleRequests.length === 0}
+              />
+            )}
+            {selectedCount > 0 ? (
+              <div className="flex flex-1 items-center justify-between min-w-0">
+                <span className="font-medium text-foreground">
+                  已选 <span className="font-mono">{selectedCount}</span> 项
+                </span>
+                <div className="flex items-center gap-1">
+                  {onExportSelected && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 gap-1 text-xs"
+                      onClick={onExportSelected}
+                    >
+                      <Download className="h-3 w-3" />
+                      导出
+                    </Button>
+                  )}
+                  {onDeleteSelected && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 gap-1 text-xs text-destructive hover:text-destructive"
+                      onClick={onDeleteSelected}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      删除
+                    </Button>
+                  )}
+                  {onClearSelection && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-1.5 text-xs text-muted-foreground"
+                      onClick={onClearSelection}
+                    >
+                      取消
+                    </Button>
+                  )}
+                </div>
               </div>
-            </>
-          ) : (
-            <>
-              <div className="text-left font-medium text-muted-foreground text-xs">Method</div>
-              <div className="flex items-center gap-2 min-w-0">
-                {urlHeaderLeft}
-                {headerActions}
+            ) : (
+              <div className="flex flex-1 items-center justify-between min-w-0 text-muted-foreground">
+                <span className="inline-flex items-center font-medium">
+                  请求列表
+                  <RollingUrlCount value={urlCount} />
+                </span>
+                {urlExtractPatterns.length > 0 && (
+                  <button
+                    type="button"
+                    className="truncate text-[11px] text-primary/80 hover:text-primary"
+                    onClick={() => setUrlExtractOpen(true)}
+                  >
+                    已启用 {urlExtractPatterns.length} 条 URL 提取规则
+                  </button>
+                )}
               </div>
-            </>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="sticky top-0 z-10 bg-card border-b border-border shadow-sm flex-shrink-0">
+          <div className={`grid ${showExportCheckboxes ? 'grid-cols-[28px_1fr]' : 'grid-cols-[48px_1fr]'} gap-3 h-10 px-3 items-center`}>
+            {showExportCheckboxes ? (
+              <>
+                <div className="flex items-center justify-center p-1 -m-1">
+                  <Checkbox
+                    id="select-all"
+                    checked={allVisibleSelected}
+                    onCheckedChange={() => onToggleSelectAll?.()}
+                    className="h-4 w-4"
+                    disabled={visibleRequests.length === 0}
+                  />
+                </div>
+                <div className="flex items-center gap-2 min-w-0">
+                  {urlHeaderLeft}
+                  {headerActions}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-left font-medium text-muted-foreground text-xs">Method</div>
+                <div className="flex items-center gap-2 min-w-0">
+                  {urlHeaderLeft}
+                  {headerActions}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Empty / virtualised body */}
       {allItems.length === 0 ? (

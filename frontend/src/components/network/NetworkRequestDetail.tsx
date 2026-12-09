@@ -14,6 +14,7 @@ import { copyTextToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { useNetworkFavoriteStore } from '@/store/networkFavoriteStore'
 import { useThemeStore } from '@/store/themeStore'
+import { splitTextForHighlight } from '@/lib/network-search'
 import type { NetworkRequest } from '@/types/hdc'
 
 interface NetworkRequestDetailProps {
@@ -299,94 +300,23 @@ function HighlightText({
   searchQuery: string
   isRegexMode: boolean
 }): React.JSX.Element {
-  if (!searchQuery.trim()) {
+  const parts = splitTextForHighlight(text, searchQuery, isRegexMode)
+  if (!parts) {
     return <>{text}</>
   }
-
-  try {
-    if (isRegexMode) {
-      const regex = new RegExp(searchQuery, 'gi')
-      const parts: Array<{ text: string; isMatch: boolean }> = []
-      let lastIndex = 0
-      let match
-
-      // 重置正则表达式
-      regex.lastIndex = 0
-      while ((match = regex.exec(text)) !== null) {
-        // 添加匹配前的文本
-        if (match.index > lastIndex) {
-          parts.push({ text: text.substring(lastIndex, match.index), isMatch: false })
-        }
-        // 添加匹配的文本
-        parts.push({ text: match[0], isMatch: true })
-        lastIndex = match.index + match[0].length
-      }
-      // 添加剩余的文本
-      if (lastIndex < text.length) {
-        parts.push({ text: text.substring(lastIndex), isMatch: false })
-      }
-
-      if (parts.length === 0) {
-        return <>{text}</>
-      }
-
-      return (
-        <>
-          {parts.map((part, index) =>
-            part.isMatch ? (
-              <span key={index} className="bg-yellow-400 text-yellow-900 font-semibold">
-                {part.text}
-              </span>
-            ) : (
-              <span key={index}>{part.text}</span>
-            )
-          )}
-        </>
-      )
-    } else {
-      const lowerText = text.toLowerCase()
-      const lowerQuery = searchQuery.toLowerCase()
-      const parts: Array<{ text: string; isMatch: boolean }> = []
-      let lastIndex = 0
-      let index = lowerText.indexOf(lowerQuery, lastIndex)
-
-      while (index !== -1) {
-        // 添加匹配前的文本
-        if (index > lastIndex) {
-          parts.push({ text: text.substring(lastIndex, index), isMatch: false })
-        }
-        // 添加匹配的文本
-        parts.push({ text: text.substring(index, index + searchQuery.length), isMatch: true })
-        lastIndex = index + searchQuery.length
-        index = lowerText.indexOf(lowerQuery, lastIndex)
-      }
-      // 添加剩余的文本
-      if (lastIndex < text.length) {
-        parts.push({ text: text.substring(lastIndex), isMatch: false })
-      }
-
-      if (parts.length === 0) {
-        return <>{text}</>
-      }
-
-      return (
-        <>
-          {parts.map((part, index) =>
-            part.isMatch ? (
-              <span key={index} className="bg-yellow-400 text-yellow-900 font-semibold">
-                {part.text}
-              </span>
-            ) : (
-              <span key={index}>{part.text}</span>
-            )
-          )}
-        </>
-      )
-    }
-  } catch {
-    // 正则表达式无效，返回原文本
-    return <>{text}</>
-  }
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.isMatch ? (
+          <span key={index} className="bg-yellow-400 text-yellow-900 font-semibold">
+            {part.text}
+          </span>
+        ) : (
+          <span key={index}>{part.text}</span>
+        )
+      )}
+    </>
+  )
 }
 
 const jsonViewerTheme = EditorView.theme({

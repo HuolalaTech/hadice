@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, ExternalLink, Globe, Loader2, Pause, Play, RefreshCw, Trash2 } from 'lucide-react'
+import { Copy, ExternalLink, Globe, Loader2, Pause, Play, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +22,7 @@ import {
   webViewPageKey,
   type WebViewPageRow
 } from '@/lib/webview-pages-history'
+import { matchesAnySearchTerm } from '@/lib/network-search'
 import type { HarmonyWebViewPage } from '@/types/hdc'
 
 export interface WebViewPagesTarget {
@@ -151,17 +152,11 @@ export function WebViewPagesPanel({
   }, [autoRefresh, deviceId, packageName, pid])
 
   const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    if (!q) return pages
+    if (!filter.trim()) return pages
     return pages.filter((page) =>
-      [page.title, page.url, page.type, sourceDevice].some((value) =>
-        value.toLowerCase().includes(q)
-      )
+      matchesAnySearchTerm([page.title, page.url, page.type, sourceDevice], filter)
     )
   }, [filter, pages, sourceDevice])
-
-  const selected =
-    filtered.find((page) => webViewPageKey(page) === selectedKey) || null
 
   function commitMaxRecords(raw: string): void {
     const parsed = Number(raw)
@@ -172,21 +167,21 @@ export function WebViewPagesPanel({
     setMaxInput(String(next))
   }
 
-  async function handleCopy(): Promise<void> {
-    if (!selected?.url) return
-    const ok = await copyTextToClipboard(selected.url)
+  async function handleCopyUrl(url: string): Promise<void> {
+    if (!url) return
+    const ok = await copyTextToClipboard(url)
     if (ok) toast.success('已复制 URL')
     else toast.error('复制失败')
   }
 
-  async function handleOpenPeek(): Promise<void> {
-    if (!selected?.url) return
-    await openWebPeek(selected.url)
+  async function handleOpenPeekUrl(url: string): Promise<void> {
+    if (!url) return
+    await openWebPeek(url)
   }
 
-  async function handleOpenBrowser(): Promise<void> {
-    if (!selected?.url) return
-    await openSystemBrowser(selected.url)
+  async function handleOpenBrowserUrl(url: string): Promise<void> {
+    if (!url) return
+    await openSystemBrowser(url)
   }
 
   function handleClear(): void {
@@ -229,16 +224,29 @@ export function WebViewPagesPanel({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-3">
+    <div className="flex h-full min-h-0 flex-col gap-2.5 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          placeholder="过滤"
-          className="h-8 max-w-xs"
-        />
-        <span className="truncate text-xs text-muted-foreground font-mono">{packageName}</span>
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="搜索标题、URL 或类型（空格/逗号分隔取并集）..."
+            className="h-8 pl-8 pr-7 text-xs"
+          />
+          {filter && (
+            <button
+              type="button"
+              onClick={() => setFilter('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              title="清空搜索"
+              aria-label="清空搜索"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>保留</span>
           <Input
             type="number"
@@ -252,70 +260,30 @@ export function WebViewPagesPanel({
                 event.currentTarget.blur()
               }
             }}
-            className="h-8 w-16 px-2 text-center font-mono"
+            className="h-8 w-16 px-2 text-center font-mono text-xs"
             title={`最近网址条数，默认 ${WEBVIEW_PAGES_DEFAULT_MAX}，最大 ${WEBVIEW_PAGES_ABS_MAX}`}
           />
           <span>条</span>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1.5">
           {loading && pages.length === 0 && (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
           )}
           <Button
-            variant="outline"
+            variant={autoRefresh ? 'secondary' : 'outline'}
             size="sm"
-            className="h-8 gap-1"
-            disabled={!selected?.url}
-            onClick={() => void handleCopy()}
-            title="复制 URL"
-          >
-            <Copy className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
-            disabled={pages.length === 0}
-            onClick={handleClear}
-            title="一键清空记录"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1"
+            className="h-8 gap-1.5 px-2.5"
             onClick={() => setAutoRefresh((on) => !on)}
-            title={autoRefresh ? '停止自动刷新' : '开始自动刷新'}
+            title={autoRefresh ? '暂停自动扫描' : '开启自动扫描'}
           >
             {autoRefresh ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            <span className="text-xs">{autoRefresh ? '停止刷新' : '开始刷新'}</span>
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1"
-            disabled={!selected?.url}
-            onClick={() => void handleOpenPeek()}
-            title="网页看看（应用内打开）"
-          >
-            <Globe className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1"
-            disabled={!selected?.url}
-            onClick={() => void handleOpenBrowser()}
-            title="用系统浏览器打开"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
+            <span className="text-xs">{autoRefresh ? '自动扫描中' : '已暂停'}</span>
           </Button>
           <Button
             variant="ghost"
             size="sm"
             className="h-8 w-8 p-0"
-            title="手动刷新"
+            title="立即刷新"
             onClick={() => {
               setLoading(true)
               void listPages(deviceId, pid, packageName)
@@ -326,29 +294,39 @@ export function WebViewPagesPanel({
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+            disabled={pages.length === 0}
+            onClick={handleClear}
+            title="清空网页记录"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded border border-destructive/30 bg-destructive/5 px-2 py-1 text-xs text-destructive">
+        <div className="rounded border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive">
           {error}
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto rounded border">
+      <div className="min-h-0 flex-1 overflow-auto rounded-md border">
         <table className="w-full text-left text-xs">
-          <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+          <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur">
             <tr className="border-b text-muted-foreground">
               <th className="px-3 py-2 font-medium w-[28%]">标题</th>
               <th className="px-3 py-2 font-medium">URL</th>
               <th className="px-3 py-2 font-medium w-20">类型</th>
-              <th className="px-3 py-2 font-medium w-[18%]">来源设备</th>
+              <th className="px-3 py-2 font-medium w-[112px] text-right">操作</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={4} className="px-3 py-10 text-center text-muted-foreground">
                   {loading ? '扫描中…' : '暂无 WebView 页面（需开启网页调试）'}
                 </td>
               </tr>
@@ -359,12 +337,14 @@ export function WebViewPagesPanel({
                 return (
                   <tr
                     key={key}
-                    className={`border-b cursor-pointer hover:bg-muted/50 ${active ? 'bg-primary/10' : ''}`}
+                    className={`group border-b cursor-pointer transition-colors hover:bg-muted/50 ${active ? 'bg-primary/5' : ''}`}
                     onClick={() => setSelectedKey(key)}
                   >
                     <td className="px-3 py-2 align-top">
                       <div className="min-w-0">
-                        <div className="break-all">{displayWebViewTitle(page.title, page.url)}</div>
+                        <div className="break-all font-medium text-foreground">
+                          {displayWebViewTitle(page.title, page.url)}
+                        </div>
                         <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                           {formatDateTime(page.seenAt)}
                         </div>
@@ -374,8 +354,52 @@ export function WebViewPagesPanel({
                       {page.url}
                     </td>
                     <td className="px-3 py-2 align-top text-muted-foreground">{page.type || '-'}</td>
-                    <td className="px-3 py-2 align-top break-all text-muted-foreground">
-                      {sourceDevice}
+                    <td className="px-3 py-2 align-top text-right">
+                      <div
+                        className={`inline-flex items-center gap-0.5 transition-opacity ${
+                          active ? 'opacity-100' : 'opacity-60 group-hover:opacity-100'
+                        }`}
+                      >
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          disabled={!page.url}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleCopyUrl(page.url)
+                          }}
+                          title="复制 URL"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          disabled={!page.url}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleOpenPeekUrl(page.url)
+                          }}
+                          title="网页看看（应用内打开）"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          disabled={!page.url}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleOpenBrowserUrl(page.url)
+                          }}
+                          title="用系统浏览器打开"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -385,10 +409,13 @@ export function WebViewPagesPanel({
         </table>
       </div>
 
-      <div className="text-[11px] text-muted-foreground">
-        记录 {pages.length}/{clampWebViewPagesMax(maxRecords)} 条 ·{' '}
-        {autoRefresh ? `每 ${POLL_MS / 1000}s 自动刷新` : '已停止自动刷新'}
-        {filter.trim() ? ` · 过滤后 ${filtered.length}` : ''}
+      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <span>
+          记录 {pages.length}/{clampWebViewPagesMax(maxRecords)} 条 ·{' '}
+          {autoRefresh ? `每 ${POLL_MS / 1000}s 自动扫描` : '已暂停自动扫描'}
+          {filter.trim() ? ` · 过滤后 ${filtered.length}` : ''}
+        </span>
+        <span className="truncate font-mono">{packageName}</span>
       </div>
     </div>
   )
