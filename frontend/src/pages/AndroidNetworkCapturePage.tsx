@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
-import { Smartphone, Play, Square, Trash2, Search, Download, Wand2 } from 'lucide-react'
+import { Smartphone, Play, Square, Download, Wand2 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
 import { captureEvent } from '@/lib/posthog'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useNetworkCaptureStore, useDeviceCaptureState } from '@/store/networkCaptureStore'
@@ -21,6 +19,7 @@ import { WindowToggleButton } from '@/components/layout/WindowToggleButton'
 import { HelpToggleButton } from '@/components/layout/HelpToggleButton'
 import { networkCaptureAPI } from '@/lib/hdc-api/network-capture'
 import { getNetworkRequestKey } from '@/lib/network-request-key'
+import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
 import { hydrateAndroidCaptureApp } from '@/lib/capture-selected-app'
 import { useCaptureSelectedAppStore } from '@/store/captureSelectedAppStore'
 import type { NetworkRequest, AndroidCaptureStatus, AndroidApp, MockConfig, MockRule } from '@/types/hdc'
@@ -419,6 +418,12 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       return
     }
 
+    const regex = buildSearchRegex(query, regexMode)
+    if (!regex) {
+      storeSetSearchMatches(deviceId, new Map())
+      return
+    }
+
     const matches = new Map<string, {
       urlMatch: boolean
       requestBodyMatch: boolean
@@ -428,92 +433,57 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       matches: Array<{ start: number; end: number; text: string }>
     }>()
 
-    const createRegex = (): RegExp | null => {
-      if (!regexMode) return null
-      try { return new RegExp(query, 'gi') } catch { return null }
-    }
-
-    const findAllMatches = (text: string, regex: RegExp | null): Array<{ start: number; end: number; text: string }> => {
-      const result: Array<{ start: number; end: number; text: string }> = []
-      if (!regex) return result
-      regex.lastIndex = 0
-      let match
-      while ((match = regex.exec(text)) !== null) {
-        result.push({ start: match.index, end: match.index + match[0].length, text: match[0] })
-      }
-      return result
-    }
-
     for (const request of reqs) {
       const requestKey = getNetworkRequestKey(request)
-
-      const result = { urlMatch: false, requestBodyMatch: false, responseBodyMatch: false, requestHeadersMatch: false, requestParamsMatch: false, matches: [] as Array<{ start: number; end: number; text: string }> }
+      const result = {
+        urlMatch: false,
+        requestBodyMatch: false,
+        responseBodyMatch: false,
+        requestHeadersMatch: false,
+        requestParamsMatch: false,
+        matches: [] as Array<{ start: number; end: number; text: string }>
+      }
 
       const url = request.fullUrl || request.url || ''
-      if (regexMode) {
-        const urlRegex = createRegex()
-        if (urlRegex) {
-          const urlMatches = findAllMatches(url, urlRegex)
-          if (urlMatches.length > 0) { result.urlMatch = true; result.matches.push(...urlMatches) }
-        }
-      } else {
-        const index = url.toLowerCase().indexOf(query.toLowerCase())
-        if (index !== -1) { result.urlMatch = true; result.matches.push({ start: index, end: index + query.length, text: query }) }
+      const urlMatches = findSearchMatches(url, regex)
+      if (urlMatches.length > 0) {
+        result.urlMatch = true
+        result.matches.push(...urlMatches)
       }
 
       if (request.requestBody) {
-        if (regexMode) {
-          const bodyRegex = createRegex()
-          if (bodyRegex) {
-            const bodyMatches = findAllMatches(request.requestBody, bodyRegex)
-            if (bodyMatches.length > 0) { result.requestBodyMatch = true; result.matches.push(...bodyMatches) }
-          }
-        } else {
-          const index = request.requestBody.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) { result.requestBodyMatch = true; result.matches.push({ start: index, end: index + query.length, text: query }) }
+        const bodyMatches = findSearchMatches(request.requestBody, regex)
+        if (bodyMatches.length > 0) {
+          result.requestBodyMatch = true
+          result.matches.push(...bodyMatches)
         }
       }
 
       if (request.responseBody) {
-        if (regexMode) {
-          const bodyRegex = createRegex()
-          if (bodyRegex) {
-            const bodyMatches = findAllMatches(request.responseBody, bodyRegex)
-            if (bodyMatches.length > 0) { result.responseBodyMatch = true; result.matches.push(...bodyMatches) }
-          }
-        } else {
-          const index = request.responseBody.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) { result.responseBodyMatch = true; result.matches.push({ start: index, end: index + query.length, text: query }) }
+        const bodyMatches = findSearchMatches(request.responseBody, regex)
+        if (bodyMatches.length > 0) {
+          result.responseBodyMatch = true
+          result.matches.push(...bodyMatches)
         }
       }
 
       // 搜索 request-headers
       if (request.requestHeaders) {
         const headersText = Object.entries(request.requestHeaders).map(([k, v]) => `${k}: ${v}`).join('\n')
-        if (regexMode) {
-          const headersRegex = createRegex()
-          if (headersRegex) {
-            const headersMatches = findAllMatches(headersText, headersRegex)
-            if (headersMatches.length > 0) { result.requestHeadersMatch = true; result.matches.push(...headersMatches) }
-          }
-        } else {
-          const index = headersText.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) { result.requestHeadersMatch = true; result.matches.push({ start: index, end: index + query.length, text: query }) }
+        const headersMatches = findSearchMatches(headersText, regex)
+        if (headersMatches.length > 0) {
+          result.requestHeadersMatch = true
+          result.matches.push(...headersMatches)
         }
       }
 
       // 搜索 request-params
       if (request.requestParams) {
         const paramsText = Object.entries(request.requestParams).map(([k, v]) => `${k}: ${v}`).join('\n')
-        if (regexMode) {
-          const paramsRegex = createRegex()
-          if (paramsRegex) {
-            const paramsMatches = findAllMatches(paramsText, paramsRegex)
-            if (paramsMatches.length > 0) { result.requestParamsMatch = true; result.matches.push(...paramsMatches) }
-          }
-        } else {
-          const index = paramsText.toLowerCase().indexOf(query.toLowerCase())
-          if (index !== -1) { result.requestParamsMatch = true; result.matches.push({ start: index, end: index + query.length, text: query }) }
+        const paramsMatches = findSearchMatches(paramsText, regex)
+        if (paramsMatches.length > 0) {
+          result.requestParamsMatch = true
+          result.matches.push(...paramsMatches)
         }
       }
 
@@ -798,140 +768,105 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
 
   return (
     <div className="p-6 h-full flex flex-col overflow-hidden">
-      {/* 标题栏 + 工具栏 */}
-      <div className="mb-4 flex-shrink-0 flex items-center justify-between">
-        <h1 className="text-2xl font-bold flex items-center gap-3">
-          <Smartphone className="h-6 w-6 text-primary" />
-          安卓抓包
-          <WindowToggleButton />
-          <HelpToggleButton />
-        </h1>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* 搜索组件 */}
-          <div className="relative">
-            <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground z-10" />
-            <Input
-              type="text"
-              placeholder="搜索 URL、请求体、响应体..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-40 w-[360px] h-9"
-            />
-            <div className="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center gap-2 pointer-events-none">
-              <div className="flex items-center gap-1 pointer-events-auto">
-                <Checkbox
-                  id="android-regex-mode"
-                  checked={isRegexMode}
-                  onCheckedChange={(checked) => setIsRegexMode(checked === true)}
-                  className="h-4 w-4"
-                />
-                <label
-                  htmlFor="android-regex-mode"
-                  className="text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap"
-                >
-                  正则
-                </label>
-              </div>
-              <div className="flex items-center gap-1 pointer-events-auto">
-                <Checkbox
-                  id="android-filter-mode"
-                  checked={isFilterMode}
-                  onCheckedChange={(checked) => setIsFilterMode(checked === true)}
-                  className="h-4 w-4"
-                />
-                <label
-                  htmlFor="android-filter-mode"
-                  className="text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap"
-                >
-                  过滤
-                </label>
-              </div>
-            </div>
+      {/* 标题栏：左=标题与一级视图切换，右=当前视图上下文控制区（与鸿蒙抓包一致） */}
+      <div className="mb-4 flex-shrink-0 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <h1 className="text-xl font-bold flex items-center gap-2.5 whitespace-nowrap">
+            <Smartphone className="h-5 w-5 text-primary" />
+            安卓抓包
+          </h1>
+          <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5">
+            <button
+              type="button"
+              onClick={() => setPanelView('requests')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                panelView === 'requests'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>网络请求</span>
+              {requests.length > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-0.2 font-mono text-[10px] text-muted-foreground">
+                  {requests.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelView('webview')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                panelView === 'webview'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>WebView 网页</span>
+            </button>
           </div>
+          <div className="flex items-center gap-1">
+            <WindowToggleButton />
+            <HelpToggleButton />
+          </div>
+        </div>
 
-          {/* 进程选择 */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {/* 进程选择（请求视图抓包中禁用；网页视图可随时切换） */}
           <ProcessSelect
             ref={processSelectRef}
             deviceId={deviceId}
             value={selectedApp}
             onChange={setSelectedApp}
-            disabled={captureStatus.isCapturing || captureStatus.waitingForRestart}
+            disabled={panelView === 'requests' && (captureStatus.isCapturing || captureStatus.waitingForRestart)}
           />
 
-          <div className="flex items-center rounded-md border p-0.5">
-            <Button
-              variant={panelView === 'requests' ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setPanelView('requests')}
-            >
-              请求
-            </Button>
-            <Button
-              variant={panelView === 'webview' ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setPanelView('webview')}
-            >
-              网页
-            </Button>
-          </div>
+          {panelView === 'requests' && (
+            <>
+              {/* 主操作：开始/停止抓包 */}
+              {captureStatus.isCapturing || captureStatus.waitingForRestart ? (
+                <Button variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2 h-9">
+                  <Square className="h-4 w-4" />
+                  <span>{captureStatus.waitingForRestart ? '停止等待' : '停止抓包'}</span>
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => handleStartCapture()}
+                  className="gap-2 h-9"
+                >
+                  <Play className="h-4 w-4" />
+                  <span>开始抓包</span>
+                </Button>
+              )}
 
-          {/* Mock 配置 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              captureEvent('android mock config opened')
-              setMockConfigDraft(null)
-              setMockInitialTestUrl('')
-              setMockConfigDialogOpen(true)
-            }}
-            className="gap-2"
-          >
-            <Wand2 className="h-4 w-4" />
-            <span>Mock</span>
-          </Button>
+              {/* Mock 配置 */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  captureEvent('android mock config opened')
+                  setMockConfigDraft(null)
+                  setMockInitialTestUrl('')
+                  setMockConfigDialogOpen(true)
+                }}
+                className="gap-1.5 h-9"
+              >
+                <Wand2 className="h-4 w-4" />
+                <span>Mock</span>
+              </Button>
 
-          {/* 开始/停止抓包 */}
-          {captureStatus.isCapturing || captureStatus.waitingForRestart ? (
-            <Button variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2">
-              <Square className="h-4 w-4" />
-              <span>{captureStatus.waitingForRestart ? '停止等待' : '停止抓包'}</span>
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => handleStartCapture()}
-              className="gap-2"
-            >
-              <Play className="h-4 w-4" />
-              <span>开始抓包</span>
-            </Button>
+              {/* 导出按钮 */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportClick}
+                className="h-9 px-2.5"
+                title="导出网络请求"
+              >
+                <Download className="h-4 w-4" />
+              </Button>
+            </>
           )}
-
-          {/* 删除（清空请求） */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleClearRequests}
-            className="gap-2"
-            disabled={panelView === 'webview'}
-            title={panelView === 'webview' ? '网页视图不可删除请求' : '清空请求列表'}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-
-          {/* 导出按钮 — 始终可点击 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportClick}
-            className="gap-1.5"
-            title="导出网络请求"
-          >
-            <Download className="h-4 w-4" />
-          </Button>
         </div>
       </div>
 
@@ -974,6 +909,12 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
                 onDeleteRequest={handleDeleteSingleRequest}
                 onMockRequest={handleMockSingleRequest}
                 onCollapsePanel={controls.collapseLeft}
+                onSearchQueryChange={setSearchQuery}
+                onIsRegexModeChange={setIsRegexMode}
+                onIsFilterModeChange={setIsFilterMode}
+                onDeleteSelected={handleClearRequests}
+                onExportSelected={handleExportClick}
+                onClearSelection={() => setSelectedIds(new Set())}
               />
             </Card>
           )}
@@ -991,21 +932,22 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         />
       )}
 
-      {/* 底部状态栏 */}
-      <div className="mt-4 flex-shrink-0 flex items-center gap-4 text-xs text-muted-foreground">
+      {/* 底部状态栏（与鸿蒙抓包一致） */}
+      <div className="mt-3 flex-shrink-0 flex items-center gap-3 text-xs text-muted-foreground">
         <span>请求数: <span className="font-mono">{requests.length}</span></span>
-        {(captureStatus.isCapturing || captureStatus.waitingForRestart) && captureStatus.packageName && (
+        {(captureStatus.isCapturing || captureStatus.waitingForRestart) && captureStatus.packageName ? (
           <>
             <span>|</span>
             <span>进程: <span className="font-mono">{captureStatus.processName || captureStatus.packageName}</span></span>
-            <span>PID: <span className="font-mono">{captureStatus.pid}</span></span>
+            <span>PID: <span className="font-mono">{captureStatus.pid || '-'}</span></span>
             {captureStatus.waitingForRestart && <span className="text-amber-500">等待进程重启</span>}
           </>
-        )}
-        {selectedIds.size > 0 && (
+        ) : selectedApp && (
           <>
             <span>|</span>
-            <span>已选: <span className="font-mono">{selectedIds.size}</span> 个</span>
+            <span>进程: <span className="font-mono">{selectedApp.processName || selectedApp.packageName}</span></span>
+            <span>PID: <span className="font-mono">{selectedApp.pid || '-'}</span></span>
+            {selectedApp.pid <= 0 && <span className="text-amber-500">进程已退出</span>}
           </>
         )}
       </div>
