@@ -44,45 +44,21 @@ const OverviewCard = React.memo(function OverviewCard({
   }, [value, animate])
 
   return (
-    <div
-      className="flex items-center gap-4 p-4 rounded-xl bg-secondary/30 border border-border/50 transition-all hover:bg-secondary/40"
-      style={{ transitionDuration: '500ms', transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)' }}
-    >
-      <div
-        className={`p-3 rounded-xl ${color} flex-shrink-0 transition-all ${
-          isAnimating ? 'scale-110 animate-pulse' : 'scale-100'
-        }`}
-        style={{
-          transitionDuration: `${ANIMATION_CONFIG.duration}ms`,
-          transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)'
-        }}
-      >
-        <Icon
-          className={`h-5 w-5 text-white transition-transform ${
-            isAnimating ? 'rotate-12' : 'rotate-0'
-          }`}
-          style={{
-            transitionDuration: `${ANIMATION_CONFIG.duration}ms`,
-            transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)'
-          }}
-        />
+    <div className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border transition-colors duration-150 hover:bg-surface-subtle">
+      <div className={`p-2 rounded-lg ${color} flex-shrink-0`}>
+        <Icon className="h-4 w-4" />
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-xs text-muted-foreground mb-0.5">{title}</p>
         <p
-          className={`text-xl font-bold font-mono leading-tight transition-all ${
-            isAnimating ? 'scale-105 text-primary' : 'scale-100'
+          className={`text-lg font-semibold font-mono tabular-nums leading-tight transition-colors duration-150 ${
+            isAnimating ? 'text-primary' : 'text-foreground'
           }`}
-          style={{
-            transitionDuration: `${ANIMATION_CONFIG.duration}ms`,
-            transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)'
-          }}
-          key={value} // 使用 key 触发重新渲染，配合 CSS transition
         >
           {value}
         </p>
         {subValue && (
-          <p className="text-xs text-muted-foreground font-mono mt-0.5 truncate">{subValue}</p>
+          <p className="text-xs text-muted-foreground font-mono tabular-nums mt-0.5 truncate">{subValue}</p>
         )}
       </div>
     </div>
@@ -117,13 +93,13 @@ export function PerformanceOverviewCards({
   cardAnimations: CardAnimations
 }): React.JSX.Element {
   return (
-    <div className="grid grid-cols-4 gap-4 mb-4 flex-shrink-0">
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-3 flex-shrink-0">
       <OverviewCard
         icon={Cpu}
         title="CPU 使用率"
         value={`${cpuInfo?.total.toFixed(1) || 0}%`}
         subValue={`负载: ${uptime.loadAverage || '-'}`}
-        color="bg-orange-500"
+        color="bg-orange-500/12 text-orange-600 dark:text-orange-400"
         animate={cardAnimations.cpu}
       />
       <OverviewCard
@@ -131,7 +107,7 @@ export function PerformanceOverviewCards({
         title="内存使用"
         value={`${formatBytes(memoryInfo?.used || 0)}`}
         subValue={`总计: ${formatBytes(memoryInfo?.total || 0)} | Swap: ${formatBytes(memoryInfo?.swapUsed || 0)}`}
-        color="bg-cyan-500"
+        color="bg-cyan-500/12 text-cyan-700 dark:text-cyan-400"
         animate={cardAnimations.memory}
       />
       <OverviewCard
@@ -139,15 +115,15 @@ export function PerformanceOverviewCards({
         title="网络速率"
         value={`↓${formatBytes(networkSpeed.rx)}/s`}
         subValue={`↑${formatBytes(networkSpeed.tx)}/s`}
-        color="bg-blue-500"
+        color="bg-blue-500/12 text-blue-600 dark:text-blue-400"
         animate={cardAnimations.network}
       />
       <OverviewCard
         icon={Monitor}
         title="帧率"
-        value={`${currentFps}FPS`}
+        value={`${currentFps} FPS`}
         subValue={`GPU: ${graphicsInfo?.gpuRenderer || '-'}`}
-        color="bg-purple-500"
+        color="bg-purple-500/12 text-purple-700 dark:text-purple-400"
         animate={cardAnimations.fps}
       />
     </div>

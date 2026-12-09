@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { getTerminalTheme } from '@/lib/theme'
+import { MONO_FONT_FAMILY } from '@/lib/utils'
 import { useThemeStore } from '@/store/themeStore'
 
 /**
@@ -18,10 +19,9 @@ export function useTerminal(containerRef: React.RefObject<HTMLDivElement>) {
 
     const terminal = new Terminal({
       theme: getTerminalTheme(theme),
-      fontFamily:
-        "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
-      fontSize: 11,
-      lineHeight: 1.0,
+      fontFamily: MONO_FONT_FAMILY,
+      fontSize: 12,
+      lineHeight: 1.25,
       cursorBlink: false,
       cursorStyle: 'block' as const,
       scrollback: 300,

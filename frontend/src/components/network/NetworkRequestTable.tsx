@@ -272,7 +272,7 @@ function RollingUrlCount({ value }: { value: number }): React.JSX.Element | null
 
   return (
     <span
-      className={`ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded px-1 py-0 text-[10px] font-semibold tabular-nums text-primary bg-primary/15 transition-transform duration-200 ${
+      className={`ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded px-1 py-0 text-xs font-semibold tabular-nums text-primary bg-primary/15 transition-transform duration-200 ${
         bump ? '-translate-y-0.5 scale-110' : 'translate-y-0 scale-100'
       }`}
       title={`已抓取 ${value} 条`}
@@ -543,22 +543,22 @@ const MemoizedRow = React.memo(function MemoizedRow({
           </div>
           <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
             {rowData.hasMatch && <span className="w-1.5 h-1.5 bg-red-500 rounded-full flex-shrink-0" />}
-            <span className="text-[10px] text-muted-foreground">{rowData.formattedTimestamp}</span>
+            <span className="text-xs text-muted-foreground">{rowData.formattedTimestamp}</span>
             {rowData.statusCode != null && (
-              <span className={`text-[10px] px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
+              <span className={`text-xs px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
             )}
             {rowData.isMock && (
-              <span className="shrink-0 text-[10px] px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
+              <span className="shrink-0 text-xs px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
                 mock
               </span>
             )}
             {rowData.captureSource && (
-              <span className="text-[10px] px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
+              <span className="text-xs px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
                 {rowData.captureSource}
               </span>
             )}
             {extractedOk && displayUrl !== fullUrl && (
-              <span className="text-[10px] text-muted-foreground truncate" title={fullUrl}>
+              <span className="text-xs text-muted-foreground truncate" title={fullUrl}>
                 {fullUrl}
               </span>
             )}
@@ -584,22 +584,22 @@ const MemoizedRow = React.memo(function MemoizedRow({
               {favoriteStarButton}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-              <span className="text-[10px] text-muted-foreground">{rowData.formattedTimestamp}</span>
+              <span className="text-xs text-muted-foreground">{rowData.formattedTimestamp}</span>
               {rowData.statusCode != null && (
-                <span className={`text-[10px] px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
+                <span className={`text-xs px-1 py-0 rounded border ${rowData.statusCodeClass}`}>{rowData.statusCode}</span>
               )}
               {rowData.isMock && (
-                <span className="shrink-0 text-[10px] px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
+                <span className="shrink-0 text-xs px-1 py-0 rounded border border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-medium">
                   mock
                 </span>
               )}
               {rowData.captureSource && (
-                <span className="text-[10px] px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
+                <span className="text-xs px-1 py-0 rounded border border-muted-foreground/50 text-muted-foreground">
                   {rowData.captureSource}
                 </span>
               )}
               {extractedOk && displayUrl !== fullUrl && (
-                <span className="text-[10px] text-muted-foreground truncate" title={fullUrl}>
+                <span className="text-xs text-muted-foreground truncate" title={fullUrl}>
                   {fullUrl}
                 </span>
               )}
@@ -927,14 +927,14 @@ export function NetworkRequestTable({
           {urlExtractPatterns.map((pattern) => (
             <span
               key={pattern}
-              className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-foreground dark:bg-white/10 dark:text-white"
+              className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-foreground dark:bg-white/10 dark:text-white"
               style={theme === 'dark' ? { color: '#ffffff', WebkitTextFillColor: '#ffffff' } : undefined}
               title={pattern}
             >
               <span className="min-w-0 truncate whitespace-nowrap">{pattern}</span>
               <button
                 type="button"
-                className="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted dark:text-white/50 dark:hover:text-white dark:hover:bg-white/15"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted dark:text-white/60 dark:hover:text-white dark:hover:bg-white/15"
                 title="删除此正则"
                 aria-label={`删除正则 ${pattern}`}
                 onClick={(e) => {
@@ -942,7 +942,7 @@ export function NetworkRequestTable({
                   removeUrlExtractPattern(pattern)
                 }}
               >
-                <X className="h-2 w-2" />
+                <X className="h-2.5 w-2.5" />
               </button>
             </span>
           ))}
@@ -972,7 +972,7 @@ export function NetworkRequestTable({
                 ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                 : undefined
             }
-            className="min-w-[4ch] flex-1 truncate border-0 bg-transparent py-0.5 text-[11px] font-mono text-foreground dark:text-white dark:caret-white outline-none placeholder:text-muted-foreground dark:placeholder:text-white/45 whitespace-nowrap"
+            className="min-w-[4ch] flex-1 truncate border-0 bg-transparent py-0.5 text-xs font-mono text-foreground dark:text-white dark:caret-white outline-none placeholder:text-muted-foreground dark:placeholder:text-white/45 whitespace-nowrap"
             title="支持多个正则：回车/逗号添加；按序匹配；标签可单独删除。不影响右侧详情。"
             aria-label="URL 正则提取"
             aria-expanded={showUrlExtractHistory}
@@ -1007,7 +1007,7 @@ export function NetworkRequestTable({
                   onClick={() => handleSelectUrlExtractHistory(item)}
                 >
                   <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-popover-foreground">
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-popover-foreground">
                     {item}
                   </span>
                   <button
@@ -1029,7 +1029,7 @@ export function NetworkRequestTable({
         )}
       </div>
       {urlExtractDraftInvalid && (
-        <span className="shrink-0 text-[10px] text-red-500 whitespace-nowrap">无效</span>
+        <span className="shrink-0 text-xs text-red-500 whitespace-nowrap">无效</span>
       )}
     </div>
   )
@@ -1191,7 +1191,7 @@ export function NetworkRequestTable({
               >
                 <Scissors className="h-3.5 w-3.5" />
                 {urlExtractPatterns.length > 0 && (
-                  <span className="font-mono text-[11px]">{urlExtractPatterns.length}</span>
+                  <span className="font-mono text-xs">{urlExtractPatterns.length}</span>
                 )}
               </Button>
               {urlExtractOpen && (
@@ -1201,7 +1201,7 @@ export function NetworkRequestTable({
                     {urlExtractPatterns.length > 0 && (
                       <button
                         type="button"
-                        className="text-[11px] text-muted-foreground hover:text-foreground"
+                        className="text-xs text-muted-foreground hover:text-foreground"
                         onClick={clearUrlExtractPatterns}
                       >
                         清除全部
@@ -1244,14 +1244,14 @@ export function NetworkRequestTable({
                     </Button>
                   </div>
                   {urlExtractDraftInvalid && (
-                    <p className="text-[11px] text-red-500 mb-2">正则表达式语法无效</p>
+                    <p className="text-xs text-red-500 mb-2">正则表达式语法无效</p>
                   )}
                   {urlExtractPatterns.length > 0 && (
                     <div className="flex flex-wrap gap-1 mb-2">
                       {urlExtractPatterns.map((pattern) => (
                         <span
                           key={pattern}
-                          className="inline-flex max-w-full items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono text-foreground"
+                          className="inline-flex max-w-full items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-foreground"
                           title={pattern}
                         >
                           <span className="truncate">{pattern}</span>
@@ -1269,7 +1269,7 @@ export function NetworkRequestTable({
                   )}
                   {urlExtractHistory.length > 0 && (
                     <div className="border-t border-border pt-2">
-                      <div className="text-[11px] text-muted-foreground mb-1">历史记录</div>
+                      <div className="text-xs text-muted-foreground mb-1">历史记录</div>
                       <div className="max-h-36 overflow-y-auto space-y-0.5">
                         {urlExtractHistory.map((item) => (
                           <div
@@ -1278,7 +1278,7 @@ export function NetworkRequestTable({
                             onClick={() => addUrlExtractPattern(item)}
                           >
                             <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{item}</span>
+                            <span className="min-w-0 flex-1 truncate font-mono text-xs">{item}</span>
                             <button
                               type="button"
                               className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/50 hover:text-destructive"
@@ -1410,7 +1410,7 @@ export function NetworkRequestTable({
                 {urlExtractPatterns.length > 0 && (
                   <button
                     type="button"
-                    className="truncate text-[11px] text-primary/80 hover:text-primary"
+                    className="truncate text-xs text-primary/80 hover:text-primary"
                     onClick={() => setUrlExtractOpen(true)}
                   >
                     已启用 {urlExtractPatterns.length} 条 URL 提取规则

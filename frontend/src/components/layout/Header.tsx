@@ -106,14 +106,14 @@ export function Header(): React.JSX.Element {
 
   return (
     <>
-      <header className="h-14 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 drag-region">
+      <header className="h-12 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 drag-region">
         <div className="flex h-full items-center justify-between px-4 no-drag">
           {/* Logo 区域 */}
-          <div className="flex items-center gap-3">
-            <img src={logoIcon} alt="Logo" className="h-8 w-8 rounded-lg" />
-            <div className="flex flex-col">
-              <span className="text-base font-semibold tracking-tight">Hadice</span>
-              <span className="text-[10px] text-muted-foreground">安卓&鸿蒙调试工具</span>
+          <div className="flex items-center gap-2.5">
+            <img src={logoIcon} alt="Logo" className="h-7 w-7 rounded-md" />
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-semibold tracking-tight">Hadice</span>
+              <span className="text-xs text-muted-foreground">安卓 & 鸿蒙调试工具</span>
             </div>
           </div>
 
@@ -136,7 +136,7 @@ export function Header(): React.JSX.Element {
               >
                 <SelectTrigger
                   loading={isRefreshing || isLoading}
-                  className={`w-auto min-w-[180px] max-w-[400px] h-9 ${
+                  className={`w-auto min-w-[180px] max-w-[400px] h-8 ${
                     hasConnectedDevice
                       ? 'bg-secondary/50'
                       : 'bg-secondary/30'
@@ -229,14 +229,14 @@ export function Header(): React.JSX.Element {
             {/* 连接诊断按钮 */}
             <Button
               variant="outline"
-              size="sm"
-              className="gap-2"
+              size="default"
+              className="gap-1.5"
               onClick={() => {
                 captureEvent('connection diagnosed')
                 setDiagOpen(true)
               }}
             >
-              <Plug className="h-4 w-4" />
+              <Plug className="h-3.5 w-3.5" />
               <span>连接诊断</span>
             </Button>
           </div>

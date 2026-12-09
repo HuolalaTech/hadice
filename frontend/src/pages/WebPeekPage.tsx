@@ -87,7 +87,7 @@ export function WebPeekPage(): React.JSX.Element {
       <h1 className="flex flex-shrink-0 items-center gap-3 text-2xl font-bold">
         <ExternalLink className="h-6 w-6 text-primary" />
         网页看看
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+        <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
           Beta
         </span>
         <WindowToggleButton />

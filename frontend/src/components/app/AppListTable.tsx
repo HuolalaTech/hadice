@@ -132,29 +132,29 @@ export function AppListTable({
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col h-full min-h-0 overflow-x-auto">
       {/* 固定表头 */}
-      <div className="sticky top-0 z-10 bg-card border-b border-border shadow-sm">
-        <div className="grid grid-cols-[60px_200px_1.5fr_180px] gap-4 h-12 px-4 items-center">
-          <div className="text-left font-medium text-muted-foreground text-sm">图标</div>
-          <div className="text-left font-medium text-muted-foreground text-sm">应用名称</div>
-          <div className="text-left font-medium text-muted-foreground text-sm">包名</div>
-          <div className="text-right font-medium text-muted-foreground text-sm">操作</div>
+      <div className="sticky top-0 z-10 min-w-[640px] bg-card border-b border-border shadow-sm">
+        <div className="grid grid-cols-[52px_minmax(150px,200px)_1.5fr_176px] gap-3 h-9 px-3 items-center select-none">
+          <div className="text-left font-medium text-muted-foreground text-xs">图标</div>
+          <div className="text-left font-medium text-muted-foreground text-xs">应用名称</div>
+          <div className="text-left font-medium text-muted-foreground text-xs">包名</div>
+          <div className="text-right font-medium text-muted-foreground text-xs">操作</div>
         </div>
       </div>
 
       {/* 可滚动内容区域 */}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 min-w-[640px]">
         <div className="divide-y divide-border/30">
           {filteredApps.map((app) => (
           <div
             key={app.packageName}
-            className="grid grid-cols-[60px_200px_1.5fr_180px] gap-4 h-16 px-4 items-center hover:bg-secondary/30 transition-colors cursor-pointer"
+            className="grid grid-cols-[52px_minmax(150px,200px)_1.5fr_176px] gap-3 h-12 px-3 items-center hover:bg-secondary/30 transition-colors cursor-pointer"
             onClick={() => onAppClick(app)}
           >
             {/* 图标 */}
             <div className="flex items-center">
-              <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-secondary/50 flex items-center justify-center overflow-hidden">
+              <div className="flex-shrink-0 w-8 h-8 rounded-md bg-secondary/50 flex items-center justify-center overflow-hidden">
                 {app.icon && !failedIcons.has(app.packageName) ? (
                   <img
                     src={app.icon}

@@ -36,6 +36,7 @@ import type { LogcatLogLevel } from '@/lib/hdc-api/hilog'
 import { deviceAPI } from '@/lib/hdc-api/device'
 import { captureEvent } from '@/lib/posthog'
 import { useLogStream } from '@/hooks/useLogStream'
+import { MONO_FONT_FAMILY } from '@/lib/utils'
 import { getTerminalTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import { usePageContext } from '@/contexts/PageContext'
@@ -251,9 +252,9 @@ export function SystemLogsPage(): React.JSX.Element {
 
       terminal = new Terminal({
         theme: getTerminalTheme(useThemeStore.getState().theme),
-        fontFamily:
-          "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
-        fontSize: 11,
+        fontFamily: MONO_FONT_FAMILY,
+        fontSize: 12,
+        lineHeight: 1.25,
         cursorBlink: false,
         disableStdin: true,
         scrollback: 10000,
@@ -494,10 +495,10 @@ export function SystemLogsPage(): React.JSX.Element {
       </div>
 
       {/* ── Filter Toolbar ──────────────────────────────────────────────────── */}
-      <Card className="p-[3.6px] mb-4 flex-shrink-0">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 w-[15%] min-w-0">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">级别:</span>
+      <Card className="p-2 mb-3 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 min-w-[140px] flex-1 max-w-[190px]">
+            <span className="text-xs text-muted-foreground whitespace-nowrap">级别</span>
             <div className="flex-1 min-w-0">
               <LogLevelMultiSelect
                 selectedLevels={levelFilter}
@@ -507,18 +508,18 @@ export function SystemLogsPage(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-[15%] min-w-0">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">Tag:</span>
+          <div className="flex items-center gap-1.5 min-w-[140px] flex-1 max-w-[200px]">
+            <span className="text-xs text-muted-foreground whitespace-nowrap">Tag</span>
             <Input
               placeholder="tag1,tag2"
               value={tagFilter}
               onChange={(e) => setFilters({ tagFilter: e.target.value })}
-              className="flex-1 min-w-0"
+              className="flex-1 min-w-0 font-mono"
             />
           </div>
 
-          <div className="flex items-center gap-2 max-w-1/2 min-w-0">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">应用名:</span>
+          <div className="flex items-center gap-1.5 min-w-[160px] flex-1 max-w-[240px]">
+            <span className="text-xs text-muted-foreground whitespace-nowrap">应用</span>
             <div className="flex-1 min-w-0">
               <AppMultiSelect
                 selectedPackageNames={selectedApps.map((app) => app.packageName)}
@@ -535,37 +536,35 @@ export function SystemLogsPage(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">关键字:</span>
+          <div className="flex items-center gap-1.5 flex-[1.4] min-w-[200px]">
+            <span className="text-xs text-muted-foreground whitespace-nowrap">关键字</span>
             <div className="relative flex-1 min-w-0">
               <Input
                 placeholder="搜索关键字..."
                 value={keywordFilter}
                 onChange={(e) => setFilters({ keywordFilter: e.target.value })}
-                className="flex-1 min-w-0 pr-20"
+                className="flex-1 min-w-0 pr-16"
               />
-              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                <div className="flex items-center gap-1.5 ml-2">
-                  <Checkbox
-                    id="useRegex"
-                    checked={useRegex}
-                    onCheckedChange={(checked) => setFilters({ useRegex: checked === true })}
-                  />
-                  <label
-                    htmlFor="useRegex"
-                    className="text-xs text-muted-foreground cursor-pointer select-none"
-                  >
-                    正则
-                  </label>
-                </div>
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                <Checkbox
+                  id="useRegex"
+                  checked={useRegex}
+                  onCheckedChange={(checked) => setFilters({ useRegex: checked === true })}
+                />
+                <label
+                  htmlFor="useRegex"
+                  className="text-xs text-muted-foreground cursor-pointer select-none"
+                >
+                  正则
+                </label>
               </div>
             </div>
           </div>
 
           <SuppressionRuleManager platform={platform} />
 
-          <Button variant="outline" size="sm" onClick={handleSave} className="gap-2">
-            <Download className="h-4 w-4" />
+          <Button variant="outline" size="default" onClick={handleSave} className="gap-1.5">
+            <Download className="h-3.5 w-3.5" />
             保存日志
           </Button>
         </div>

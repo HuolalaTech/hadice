@@ -79,13 +79,13 @@ export function AppActionDialog({
             {actionType === 'start' && '确定要启动该应用吗？'}
             {actionType === 'stop' && '确定要停止该应用吗？'}
             {actionType === 'clear' && (
-              <span className="text-orange-400">
+              <span className="text-orange-700 dark:text-orange-400">
                 警告：清除应用数据将删除应用的所有用户数据，包括登录信息、设置等。此操作不可撤销。
               </span>
             )}
             {actionType === 'clearCache' && '确定要清除该应用的缓存文件吗？这将释放存储空间，但不会影响应用数据。'}
             {actionType === 'uninstall' && (
-              <span className="text-red-400">
+              <span className="text-red-600 dark:text-red-400">
                 警告：卸载应用将永久删除该应用及其所有数据。此操作不可撤销。
               </span>
             )}

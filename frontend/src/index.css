@@ -24,136 +24,157 @@
   --color-border: var(--app-border);
   --color-input: var(--app-input);
   --color-ring: var(--app-ring);
+  --color-surface-subtle: var(--app-surface-subtle);
+  --color-surface-elevated: var(--app-surface-elevated);
+  --color-status-success: var(--app-status-success);
+  --color-status-warning: var(--app-status-warning);
+  --color-status-error: var(--app-status-error);
+  --color-status-info: var(--app-status-info);
   --radius: 0.5rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
 
-  --font-sans: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'HadiceMono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
 
 /* 亮色（默认变量；无 .dark 时生效） */
 :root,
 .light {
-  --app-background: oklch(0.985 0.005 286);
-  --app-foreground: oklch(0.22 0.02 286);
+  --app-background: oklch(0.985 0.004 286);
+  --app-foreground: oklch(0.2 0.015 286);
   --app-card: oklch(1 0 0);
-  --app-card-foreground: oklch(0.22 0.02 286);
+  --app-card-foreground: oklch(0.2 0.015 286);
   --app-popover: oklch(1 0 0);
-  --app-popover-foreground: oklch(0.22 0.02 286);
-  --app-primary: oklch(0.65 0.15 50);
-  --app-primary-foreground: oklch(0.98 0.01 100);
-  --app-secondary: oklch(0.96 0.01 286);
-  --app-secondary-foreground: oklch(0.28 0.02 286);
-  --app-muted: oklch(0.96 0.01 286);
-  --app-muted-foreground: oklch(0.5 0.02 286);
-  --app-accent: oklch(0.96 0.01 286);
-  --app-accent-foreground: oklch(0.28 0.02 286);
-  --app-destructive: oklch(0.55 0.2 25);
+  --app-popover-foreground: oklch(0.2 0.015 286);
+  --app-primary: oklch(0.62 0.16 48);
+  --app-primary-foreground: oklch(0.985 0.005 100);
+  --app-secondary: oklch(0.955 0.008 286);
+  --app-secondary-foreground: oklch(0.26 0.018 286);
+  --app-muted: oklch(0.955 0.008 286);
+  --app-muted-foreground: oklch(0.46 0.018 286);
+  --app-accent: oklch(0.945 0.01 286);
+  --app-accent-foreground: oklch(0.22 0.018 286);
+  --app-destructive: oklch(0.55 0.21 25);
   --app-destructive-foreground: oklch(0.985 0 0);
-  --app-border: oklch(0.9 0.01 286);
-  --app-input: oklch(0.9 0.01 286);
-  --app-ring: oklch(0.65 0.15 50);
+  --app-border: oklch(0.895 0.008 286);
+  --app-input: oklch(0.88 0.008 286);
+  --app-ring: oklch(0.62 0.16 48);
 
-  --primary: 24.6 95% 53.1%;
-  --primary-foreground: 60 9.1% 97.8%;
-  --secondary: 240 4.8% 95.9%;
-  --secondary-foreground: 240 5.9% 10%;
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
-  --accent: 240 4.8% 95.9%;
-  --accent-foreground: 240 5.9% 10%;
-  --destructive: 0 72% 51%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 240 5.9% 90%;
-  --input: 240 5.9% 90%;
-  --ring: 24.6 95% 53.1%;
-  --background: 0 0% 98%;
-  --foreground: 240 10% 3.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 240 10% 3.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 240 10% 3.9%;
+  --app-surface-subtle: oklch(0.97 0.005 286);
+  --app-surface-elevated: oklch(1 0 0);
+  --app-status-success: oklch(0.52 0.16 148);
+  --app-status-warning: oklch(0.58 0.16 68);
+  --app-status-error: oklch(0.54 0.21 25);
+  --app-status-info: oklch(0.52 0.16 245);
 
-  --scrollbar-thumb: oklch(0.5 0.02 286 / 0.35);
-  --scrollbar-thumb-hover: oklch(0.5 0.02 286 / 0.55);
+  --scrollbar-thumb: oklch(0.5 0.018 286 / 0.3);
+  --scrollbar-thumb-hover: oklch(0.5 0.018 286 / 0.5);
 }
 
 /* 暗色（产品默认） */
 .dark {
-  --app-background: oklch(0.145 0 0);
-  --app-foreground: oklch(0.985 0 0);
-  --app-card: oklch(0.205 0.015 286);
-  --app-card-foreground: oklch(0.985 0 0);
-  --app-popover: oklch(0.205 0.015 286);
-  --app-popover-foreground: oklch(0.985 0 0);
-  --app-primary: oklch(0.65 0.15 50);
-  --app-primary-foreground: oklch(0.98 0.01 100);
-  --app-secondary: oklch(0.269 0.015 286);
-  --app-secondary-foreground: oklch(0.985 0 0);
-  --app-muted: oklch(0.269 0.015 286);
-  --app-muted-foreground: oklch(0.708 0.02 286);
-  --app-accent: oklch(0.269 0.015 286);
-  --app-accent-foreground: oklch(0.985 0 0);
-  --app-destructive: oklch(0.396 0.141 25);
+  --app-background: oklch(0.145 0.004 286);
+  --app-foreground: oklch(0.96 0.004 286);
+  --app-card: oklch(0.195 0.01 286);
+  --app-card-foreground: oklch(0.96 0.004 286);
+  --app-popover: oklch(0.21 0.012 286);
+  --app-popover-foreground: oklch(0.96 0.004 286);
+  --app-primary: oklch(0.68 0.16 50);
+  --app-primary-foreground: oklch(0.985 0.005 100);
+  --app-secondary: oklch(0.255 0.012 286);
+  --app-secondary-foreground: oklch(0.96 0.004 286);
+  --app-muted: oklch(0.255 0.012 286);
+  --app-muted-foreground: oklch(0.7 0.015 286);
+  --app-accent: oklch(0.275 0.014 286);
+  --app-accent-foreground: oklch(0.96 0.004 286);
+  --app-destructive: oklch(0.56 0.2 25);
   --app-destructive-foreground: oklch(0.985 0 0);
-  --app-border: oklch(0.32 0.015 286);
-  --app-input: oklch(0.32 0.015 286);
-  --app-ring: oklch(0.65 0.15 50);
+  --app-border: oklch(0.3 0.012 286);
+  --app-input: oklch(0.31 0.012 286);
+  --app-ring: oklch(0.68 0.16 50);
 
-  --primary: 24.6 95% 53.1%;
-  --primary-foreground: 60 9.1% 97.8%;
-  --secondary: 240 3.7% 15.9%;
-  --secondary-foreground: 0 0% 98%;
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
-  --accent: 240 3.7% 15.9%;
-  --accent-foreground: 0 0% 98%;
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 240 3.7% 15.9%;
-  --input: 240 3.7% 15.9%;
-  --ring: 24.6 95% 53.1%;
-  --background: 0 0% 3.9%;
-  --foreground: 0 0% 98%;
-  --card: 0 0% 3.9%;
-  --card-foreground: 0 0% 98%;
-  --popover: 0 0% 3.9%;
-  --popover-foreground: 0 0% 98%;
+  --app-surface-subtle: oklch(0.17 0.008 286);
+  --app-surface-elevated: oklch(0.225 0.012 286);
+  --app-status-success: oklch(0.72 0.16 148);
+  --app-status-warning: oklch(0.78 0.15 75);
+  --app-status-error: oklch(0.68 0.2 25);
+  --app-status-info: oklch(0.72 0.15 240);
 
-  --scrollbar-thumb: oklch(0.708 0.02 286 / 0.3);
-  --scrollbar-thumb-hover: oklch(0.708 0.02 286 / 0.5);
+  --scrollbar-thumb: oklch(0.708 0.015 286 / 0.28);
+  --scrollbar-thumb-hover: oklch(0.708 0.015 286 / 0.48);
 }
 
 /* 基础样式 */
 * {
   border-color: var(--color-border);
-  user-select: text;
-  -webkit-user-select: text;
 }
 
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
   font-feature-settings: "rlig" 1, "calt" 1;
   user-select: text;
   -webkit-user-select: text;
+  caret-color: var(--color-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/*
- * 桌面调试工具中的文字应允许鼠标选择和复制。
- * 覆盖 Tailwind/Radix 在列表、菜单及 label 上设置的 select-none。
- * 投屏等没有文字的触控画面仍通过 touch-none 和事件处理保持原交互。
- */
-.select-none {
-  user-select: text !important;
-  -webkit-user-select: text !important;
+::selection {
+  background-color: color-mix(in oklch, var(--color-primary) 28%, transparent);
+  color: var(--color-foreground);
+}
+
+/* 桌面端交互控件默认禁止误选，数据区仍可在 body 继承下自由选择复制 */
+button,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+nav,
+th {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* 等宽字体类 */
 .font-mono {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 轻量 Radix 弹窗/浮层过渡（替代未安装的 tailwindcss-animate） */
+@keyframes hadice-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hadice-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes hadice-pop-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes hadice-pop-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
+}
+[data-state="open"].animate-in {
+  animation: hadice-fade-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-state="closed"].animate-out {
+  animation: hadice-fade-out 120ms ease-in both;
+}
+[data-state="open"].zoom-in-95 {
+  animation: hadice-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-state="closed"].zoom-out-95 {
+  animation: hadice-pop-out 120ms ease-in both;
 }
 
 /* 自定义滚动条 */
@@ -208,7 +229,7 @@ body {
   color: var(--app-primary) !important;
 }
 
-/* 网页看看悬浮工具条：长条宽度由快到慢变长/变短，文字随长度淡入淡出 */
+/* 网页看看悬浮工具条：平滑指数缓出，响应克制 */
 .web-peek-bar {
   display: flex;
   height: 36px;
@@ -217,19 +238,18 @@ body {
   align-items: center;
   overflow: hidden;
   border-radius: 9999px;
-  border: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
-  background: color-mix(in oklch, var(--background) 95%, transparent);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  border: 1px solid color-mix(in oklch, var(--color-border) 85%, transparent);
+  background: color-mix(in oklch, var(--color-background) 95%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
   backdrop-filter: blur(8px);
   transform-origin: right center;
-  /* 由快到慢（ease-out），略慢便于看清 morph */
   transition:
-    width 680ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 680ms cubic-bezier(0.22, 1, 0.36, 1);
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .web-peek-bar.is-open {
   width: 100%;
-  border-radius: 12px;
+  border-radius: 10px;
   padding-left: 8px;
   padding-right: 4px;
 }
@@ -240,25 +260,22 @@ body {
   align-items: center;
   gap: 6px;
   opacity: 0;
-  /* 收起：文字随变短淡出 */
-  transition: opacity 420ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 160ms ease-out;
   pointer-events: none;
 }
 .web-peek-bar.is-open .web-peek-bar-body {
   opacity: 1;
   pointer-events: auto;
-  /* 展开：略晚于变长，随长度出现 */
-  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
 }
 .web-peek-bar-fab {
   transition:
-    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 280ms ease;
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
 }
 
 @keyframes icon-morph {
-  0% { transform: rotate(-120deg) scale(0.4); opacity: 0; filter: blur(2px); }
-  60% { transform: rotate(8deg) scale(1.18); opacity: 1; filter: blur(0); }
+  0% { transform: rotate(-90deg) scale(0.6); opacity: 0; }
   100% { transform: rotate(0deg) scale(1); opacity: 1; }
 }
-.icon-morph { animation: icon-morph 0.45s cubic-bezier(0.22, 1.15, 0.36, 1); }
+.icon-morph { animation: icon-morph 200ms cubic-bezier(0.22, 1, 0.36, 1); }

@@ -572,15 +572,15 @@ export function ProcessManagerPage(): React.JSX.Element {
       </div>
 
       {/* 搜索和统计区 */}
-      <div className="mb-4 flex items-center gap-4 flex-shrink-0">
+      <div className="mb-3 flex flex-wrap items-center gap-2 flex-shrink-0">
         {/* 搜索框 */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <div className="relative flex-1 min-w-[200px] max-w-md">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="搜索进程名或 PID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9"
+            className="pl-8"
           />
         </div>
 
@@ -589,8 +589,8 @@ export function ProcessManagerPage(): React.JSX.Element {
           captureEvent('process sort changed', { sort_by: v })
           setSortBy(v as ProcessSortField)
         }}>
-          <SelectTrigger className="w-32 h-9">
-            <ArrowUpDown className="h-4 w-4 mr-2" />
+          <SelectTrigger className="w-32">
+            <ArrowUpDown className="h-3.5 w-3.5 mr-1.5" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -612,8 +612,9 @@ export function ProcessManagerPage(): React.JSX.Element {
 
       {/* 进程列表 */}
       <Card className="flex-1 min-h-0 overflow-hidden">
+        <div className="h-full overflow-x-auto flex flex-col">
         {/* 表头 */}
-        <div className="grid grid-cols-[250px_80px_1fr_80px_100px_100px_60px] gap-2 px-4 py-2 border-b text-xs font-medium text-muted-foreground bg-secondary/30">
+        <div className="min-w-[740px] grid grid-cols-[minmax(180px,240px)_76px_1fr_72px_92px_92px_56px] gap-2 px-3 py-2 border-b text-xs font-medium text-muted-foreground bg-surface-subtle select-none">
           <span>应用</span>
           <span className="font-mono">PID</span>
           <span>进程名</span>
@@ -624,7 +625,7 @@ export function ProcessManagerPage(): React.JSX.Element {
         </div>
 
         {/* 表格内容 */}
-        <ScrollArea className="h-[calc(100%-36px)]">
+        <ScrollArea className="flex-1 min-h-0 min-w-[740px]">
           {isLoading && processes.length === 0 ? (
             <div className="flex items-center justify-center py-12">
               <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -643,7 +644,7 @@ export function ProcessManagerPage(): React.JSX.Element {
                 return (
                   <div
                     key={process.pid}
-                    className="grid grid-cols-[250px_80px_1fr_80px_100px_100px_60px] gap-2 px-4 py-2 hover:bg-secondary/30 transition-colors items-center group"
+                    className="grid grid-cols-[minmax(180px,240px)_76px_1fr_72px_92px_92px_56px] gap-2 px-3 py-2 hover:bg-secondary/30 transition-colors items-center group"
                   >
                     {/* 应用列 - 横向布局 */}
                     <div className="flex items-center gap-2 min-w-0">
@@ -758,6 +759,7 @@ export function ProcessManagerPage(): React.JSX.Element {
             </div>
           )}
         </ScrollArea>
+        </div>
       </Card>
 
       {/* 底部信息 */}

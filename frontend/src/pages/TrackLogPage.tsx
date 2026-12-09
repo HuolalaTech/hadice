@@ -356,7 +356,7 @@ function TrackLogListPanel({
               {filterTags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-foreground dark:bg-white/10 dark:text-white"
+                  className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-foreground dark:bg-white/10 dark:text-white"
                   style={isDark ? { color: '#ffffff', WebkitTextFillColor: '#ffffff' } : undefined}
                   title={tag}
                 >
@@ -394,7 +394,7 @@ function TrackLogListPanel({
                 }}
                 placeholder={filterTags.length === 0 ? '关键词过滤 回车添加' : '添加…'}
                 style={inputTextStyle}
-                className="min-w-[4ch] flex-1 truncate border-0 bg-transparent py-0.5 text-[11px] font-mono text-foreground dark:text-white dark:caret-white outline-none placeholder:text-muted-foreground dark:placeholder:text-white/45"
+                className="min-w-[4ch] flex-1 truncate border-0 bg-transparent py-0.5 text-xs font-mono text-foreground dark:text-white dark:caret-white outline-none placeholder:text-muted-foreground dark:placeholder:text-white/45"
                 aria-label="埋点关键词过滤"
                 aria-expanded={showFilterHistory}
                 aria-autocomplete="list"
@@ -429,7 +429,7 @@ function TrackLogListPanel({
                       onClick={() => handleSelectFilterHistory(item)}
                     >
                       <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-popover-foreground">
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs text-popover-foreground">
                         {item}
                       </span>
                       <button
@@ -576,7 +576,7 @@ function TrackLogListPanel({
                           >
                             {row.event}
                           </div>
-                          <div className="text-[10px] text-muted-foreground dark:text-white/45 mt-0.5 tabular-nums">
+                          <div className="text-xs text-muted-foreground dark:text-white/45 mt-0.5 tabular-nums">
                             {formatTime(row.timestamp)}
                           </div>
                         </div>

@@ -730,11 +730,11 @@ export function FaultLogList({
   const { selectedDevice } = useDeviceStore()
 
   const getReasonColor = (reason: string): string => {
-    if (reason.includes('LowMemory')) return 'text-red-400'
-    if (reason.includes('CppCrash')) return 'text-orange-400'
-    if (reason.includes('ThreadBlock') || reason.includes('AppInput')) return 'text-yellow-400'
-    if (reason.includes('JsError') || reason.includes('JSCrash')) return 'text-pink-400'
-    return 'text-gray-400'
+    if (reason.includes('LowMemory')) return 'text-red-600 dark:text-red-400'
+    if (reason.includes('CppCrash')) return 'text-orange-700 dark:text-orange-400'
+    if (reason.includes('ThreadBlock') || reason.includes('AppInput')) return 'text-amber-700 dark:text-yellow-400'
+    if (reason.includes('JsError') || reason.includes('JSCrash')) return 'text-pink-700 dark:text-pink-400'
+    return 'text-muted-foreground'
   }
   const getReasonDot = (reason: string): string => {
     if (reason.includes('LowMemory')) return 'bg-red-500'

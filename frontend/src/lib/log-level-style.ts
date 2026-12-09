@@ -10,13 +10,13 @@ export const LOG_LEVEL_ANSI: Record<string, string> = {
 
 export const LOG_LEVEL_ANSI_RESET = '\x1b[0m'
 
-/** 列表视图 class */
+/** 列表视图 class（亮色 700/600 阶保证对比度，暗色 400 阶保持柔和） */
 export const LOG_LEVEL_TEXT_CLASS: Record<string, string> = {
-  F: 'text-purple-400',
-  E: 'text-red-400',
-  W: 'text-yellow-400',
-  I: 'text-green-400',
-  D: 'text-cyan-400',
+  F: 'text-purple-700 dark:text-purple-400',
+  E: 'text-red-600 dark:text-red-400',
+  W: 'text-amber-700 dark:text-yellow-400',
+  I: 'text-green-700 dark:text-green-400',
+  D: 'text-cyan-700 dark:text-cyan-400',
   V: 'text-muted-foreground/80',
 }
 

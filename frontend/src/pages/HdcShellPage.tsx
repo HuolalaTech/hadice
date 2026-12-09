@@ -35,7 +35,7 @@ import { peekShellHandoff } from '@/lib/shell-handoff'
 import { isHdcAvailable } from '@/lib/hdc'
 import { getTerminalTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
-import { cn } from '@/lib/utils'
+import { cn, MONO_FONT_FAMILY } from '@/lib/utils'
 import '@xterm/xterm/css/xterm.css'
 
 /** xterm-v1:COLxROW:serialized —— 按原尺寸回放，再 fit 到当前窗口 */
@@ -307,8 +307,7 @@ function ShellSessionPane({
     const lifecycle = ++lifecycleRef.current
     const terminal = new Terminal({
       theme: getTerminalTheme(useThemeStore.getState().theme),
-      fontFamily:
-        "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+      fontFamily: MONO_FONT_FAMILY,
       fontSize: 13,
       lineHeight: 1.2,
       cursorBlink: true,

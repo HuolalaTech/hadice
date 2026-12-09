@@ -314,7 +314,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
                   bumpIdle()
                   setUrlInput(e.target.value)
                 }}
-                className="h-7 w-full border-0 bg-transparent pr-6 font-mono text-[11px] shadow-none focus-visible:ring-0"
+                className="h-7 w-full border-0 bg-transparent pr-6 font-mono text-xs shadow-none focus-visible:ring-0"
                 placeholder="https://…"
                 spellCheck={false}
                 autoComplete="off"
@@ -339,7 +339,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
           </form>
 
           <select
-            className="h-7 max-w-[12rem] rounded-md border border-input bg-background px-1.5 text-[11px]"
+            className="h-7 max-w-[12rem] rounded-md border border-input bg-background px-1.5 text-xs"
             value={deviceId}
             disabled={busy !== null}
             title="默认桌面；切移动端缩小内容窗"

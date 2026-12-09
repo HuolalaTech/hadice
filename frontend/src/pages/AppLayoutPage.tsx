@@ -47,7 +47,7 @@ import type {
 const LEFT_PANEL_W = 280
 const LEFT_PANEL_COLLAPSED_W = 44
 const LEFT_PANEL_MS = 420
-const LEFT_PANEL_EASE = 'cubic-bezier(0.22, 1.15, 0.36, 1)'
+const LEFT_PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 const LEFT_PANEL_STORAGE = 'hadice-applayout-left-collapsed'
 /** 布局树占 布局树+截图 区宽度 %；默认 flex 4:5 */
 const DEFAULT_SPLIT = 44.4
@@ -369,7 +369,7 @@ export function AppLayoutPage(): React.JSX.Element {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{app.appName}</div>
-                      <div className="truncate text-[10px] text-muted-foreground">
+                      <div className="truncate text-xs text-muted-foreground">
                         {app.packageName}
                       </div>
                     </div>
@@ -381,7 +381,7 @@ export function AppLayoutPage(): React.JSX.Element {
               </div>
             </ScrollArea>
 
-            <div className="border-t border-border px-2 py-1 text-[11px] font-medium text-muted-foreground">
+            <div className="border-t border-border px-2 py-1 text-xs font-medium text-muted-foreground">
               {pageKind} 列表 {loadingPages ? '…' : `(${pages.length})`}
             </div>
             <ScrollArea className="min-h-0 flex-1">
@@ -398,7 +398,7 @@ export function AppLayoutPage(): React.JSX.Element {
                   >
                     <div className="truncate font-medium">{p.label || p.name}</div>
                     {p.label && (
-                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                      <div className="truncate font-mono text-xs text-muted-foreground">
                         {p.name}
                       </div>
                     )}
@@ -479,7 +479,7 @@ export function AppLayoutPage(): React.JSX.Element {
             <div className="flex items-center gap-2 border-b border-border p-2">
               <span className="text-xs font-medium">布局树</span>
             {dump && (
-              <span className="text-[10px] text-muted-foreground">{dump.nodeCount} 节点</span>
+              <span className="text-xs text-muted-foreground">{dump.nodeCount} 节点</span>
             )}
             <div className="ml-auto flex items-center gap-1">
               <Button
@@ -517,7 +517,7 @@ export function AppLayoutPage(): React.JSX.Element {
               <div className="relative w-36">
                 <Search className="absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  className="h-7 pl-6 text-[11px]"
+                  className="h-7 pl-6 text-xs"
                   placeholder="过滤节点"
                   value={treeFilter}
                   onChange={(e) => setTreeFilter(e.target.value)}
@@ -537,7 +537,7 @@ export function AppLayoutPage(): React.JSX.Element {
             />
           </ScrollArea>
           {selectedNode && (
-            <div className="border-t border-border p-2 font-mono text-[10px] text-muted-foreground">
+            <div className="border-t border-border p-2 font-mono text-xs text-muted-foreground">
               <div>type: {selectedNode.type}</div>
               {selectedNode.resourceId && <div>id: {selectedNode.resourceId}</div>}
               {selectedNode.text && <div>text: {selectedNode.text}</div>}
@@ -578,8 +578,8 @@ export function AppLayoutPage(): React.JSX.Element {
           <div className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card/40">
           <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
             <span className="text-xs font-medium">截图预览</span>
-            <span className="text-[10px] text-muted-foreground">点击可定位布局</span>
-            {inspecting && <span className="text-[10px] text-muted-foreground">抓取中…</span>}
+            <span className="text-xs text-muted-foreground">点击可定位布局</span>
+            {inspecting && <span className="text-xs text-muted-foreground">抓取中…</span>}
             <Button
               type="button"
               size="icon"

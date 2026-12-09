@@ -61,13 +61,13 @@ export function TaskBar(): React.JSX.Element {
           <div>
             <div className="flex items-center gap-2">
               <div className="text-xs font-medium text-muted-foreground">当前任务</div>
-              <span className="px-1.5 py-0.5 rounded bg-muted text-[11px] text-muted-foreground">
+              <span className="px-1.5 py-0.5 rounded bg-muted text-xs text-muted-foreground">
                 {providerLabel}
               </span>
-              <span className="max-w-[140px] truncate px-1.5 py-0.5 rounded bg-muted text-[11px] text-muted-foreground">
+              <span className="max-w-[140px] truncate px-1.5 py-0.5 rounded bg-muted text-xs text-muted-foreground">
                 {llmConfig.model}
               </span>
-              <span className="px-1.5 py-0.5 rounded bg-muted text-[11px] text-muted-foreground">
+              <span className="px-1.5 py-0.5 rounded bg-muted text-xs text-muted-foreground">
                 {effortLabel}
               </span>
             </div>

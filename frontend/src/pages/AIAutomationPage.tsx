@@ -110,8 +110,8 @@ export function AIAutomationPage(): React.JSX.Element {
   return (
     <div className="h-full flex flex-col">
       {/* 顶部导航栏 */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-gradient-to-r from-primary/5 to-transparent">
-        <h1 className="text-2xl font-bold flex items-center gap-3">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background">
+        <h1 className="text-lg font-semibold flex items-center gap-2">
           <div className="p-2 rounded-lg bg-primary/10">
             <Smartphone className="h-6 w-6 text-primary" />
           </div>
@@ -125,7 +125,7 @@ export function AIAutomationPage(): React.JSX.Element {
             <Button 
               onClick={toggleStreaming} 
               disabled={isStreamingLoading}
-              className="gap-2 bg-orange-600 hover:bg-orange-700"
+              className="gap-1.5"
             >
               <Play className="h-4 w-4" />
               {isStreamingLoading ? '连接中...' : '投屏'}

@@ -25,9 +25,9 @@ const COLLAPSED_W = 36
 const DEFAULT_LEFT = 45
 const WIDTH_KEY = 'network-capture-split-width'
 const COLLAPSED_KEY = 'network-capture-split-collapsed'
-/** 快起慢停 + 轻微过冲（与 AppLayoutPage 同款阻尼） */
-const PANEL_MS = 420
-const PANEL_EASE = 'cubic-bezier(0.22, 1.15, 0.36, 1)'
+/** 平滑指数缓出，无过冲 */
+const PANEL_MS = 220
+const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 const PANEL_TRANSITION = `width ${PANEL_MS}ms ${PANEL_EASE}`
 const FADE_TRANSITION = `opacity ${PANEL_MS}ms ${PANEL_EASE}, transform ${PANEL_MS}ms ${PANEL_EASE}`
 

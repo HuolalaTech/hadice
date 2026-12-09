@@ -96,7 +96,7 @@ function JsonNode({ name, value, depth, defaultOpen = depth < 2 }: JsonNodeProps
   if (!expandable) {
     return (
       <div
-        className="group/node flex items-start gap-1 py-0.5 font-mono text-[12px] leading-5"
+        className="group/node flex items-start gap-1 py-0.5 font-mono text-xs leading-5"
         style={{ paddingLeft: depth * 14 }}
       >
         {name != null && (
@@ -131,7 +131,7 @@ function JsonNode({ name, value, depth, defaultOpen = depth < 2 }: JsonNodeProps
   return (
     <div>
       <div
-        className="group/node flex items-center gap-0.5 py-0.5 font-mono text-[12px] leading-5 cursor-pointer select-none"
+        className="group/node flex items-center gap-0.5 py-0.5 font-mono text-xs leading-5 cursor-pointer select-none"
         style={{ paddingLeft: depth * 14 }}
         onClick={() => setOpen((v) => !v)}
       >
@@ -146,7 +146,7 @@ function JsonNode({ name, value, depth, defaultOpen = depth < 2 }: JsonNodeProps
         {name != null && <span className="text-muted-foreground dark:text-white/40">: </span>}
         <span className="text-muted-foreground dark:text-white/50">{bracketOpen}</span>
         {!open && (
-          <span className="ml-1 text-[10px] text-muted-foreground/80 dark:text-white/40">{summary}</span>
+          <span className="ml-1 text-xs text-muted-foreground/80 dark:text-white/40">{summary}</span>
         )}
         {!open && <span className="text-muted-foreground dark:text-white/50">{bracketClose}</span>}
         {copyBtn}
@@ -157,7 +157,7 @@ function JsonNode({ name, value, depth, defaultOpen = depth < 2 }: JsonNodeProps
             <JsonNode key={key} name={key} value={child} depth={depth + 1} />
           ))}
           <div
-            className="font-mono text-[12px] leading-5 text-muted-foreground"
+            className="font-mono text-xs leading-5 text-muted-foreground"
             style={{ paddingLeft: depth * 14 + 14 }}
           >
             {bracketClose}
@@ -218,7 +218,7 @@ export function TrackLogJsonView({ raw, className }: TrackLogJsonViewProps): Rea
           <Copy className="h-3 w-3" />
           复制全部
         </Button>
-        <span className="text-[10px] text-muted-foreground">悬停节点可复制单字段</span>
+        <span className="text-xs text-muted-foreground">悬停节点可复制单字段</span>
       </div>
       {empty ? (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground space-y-1">

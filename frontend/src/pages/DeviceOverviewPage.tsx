@@ -160,10 +160,10 @@ function CircularProgress({
           className="transition-all duration-500"
         />
       </svg>
-      <div className="absolute flex flex-col items-center font-mono">
-        <span className="text-2xl font-bold">{value}%</span>
+      <div className="absolute flex flex-col items-center">
+        <span className="text-xl font-bold font-mono tabular-nums">{value}%</span>
         <span className="text-xs text-muted-foreground">{label}</span>
-        {sublabel && <span className="text-[10px] text-muted-foreground">{sublabel}</span>}
+        {sublabel && <span className="text-xs text-muted-foreground">{sublabel}</span>}
       </div>
     </div>
   )
@@ -332,14 +332,14 @@ export function DeviceOverviewPage(): React.JSX.Element {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 font-mono text-sm">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 text-ui">
             <div>
               <p className="text-xs text-muted-foreground mb-1">产品名称</p>
               <p className="font-medium">{deviceInfo?.productName || '-'}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">型号</p>
-              <p className="font-medium">{deviceInfo?.model || '-'}</p>
+              <p className="font-medium font-mono">{deviceInfo?.model || '-'}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">品牌</p>
@@ -347,11 +347,11 @@ export function DeviceOverviewPage(): React.JSX.Element {
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">序列号</p>
-              <p className="font-medium">{selectedDevice.connectKey}</p>
+              <p className="font-medium font-mono">{selectedDevice.connectKey}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">连接方式</p>
-              <p className="font-medium">{selectedDevice.connectionType}</p>
+              <p className="font-medium font-mono">{selectedDevice.connectionType}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">
@@ -381,7 +381,7 @@ export function DeviceOverviewPage(): React.JSX.Element {
                 label="电量"
               />
             </div>
-            <div className="space-y-1 mt-2 text-xs font-mono">
+            <div className="space-y-1 mt-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-muted-foreground flex items-center gap-1">
                   <Zap className="h-3 w-3" />
@@ -398,11 +398,11 @@ export function DeviceOverviewPage(): React.JSX.Element {
                   <Thermometer className="h-3 w-3" />
                   温度
                 </span>
-                <span>{batteryInfo?.temperature?.toFixed(1) || '-'}°C</span>
+                <span className="font-mono tabular-nums">{batteryInfo?.temperature?.toFixed(1) || '-'}°C</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">电压</span>
-                <span>{batteryInfo?.voltage || '-'} mV</span>
+                <span className="font-mono tabular-nums">{batteryInfo?.voltage || '-'} mV</span>
               </div>
             </div>
           </CardContent>
@@ -424,18 +424,18 @@ export function DeviceOverviewPage(): React.JSX.Element {
                 label="使用率"
               />
             </div>
-            <div className="space-y-2 mt-2 font-mono">
+            <div className="space-y-2 mt-2">
               <div>
                 <div className="flex justify-between text-xs mb-1">
                   <span className="text-muted-foreground">用户</span>
-                  <span>{cpuInfo?.user || 0}%</span>
+                  <span className="font-mono tabular-nums">{cpuInfo?.user || 0}%</span>
                 </div>
                 <ProgressBar value={cpuInfo?.user || 0} color="bg-blue-500" />
               </div>
               <div>
                 <div className="flex justify-between text-xs mb-1">
                   <span className="text-muted-foreground">系统</span>
-                  <span>{cpuInfo?.system || 0}%</span>
+                  <span className="font-mono tabular-nums">{cpuInfo?.system || 0}%</span>
                 </div>
                 <ProgressBar value={cpuInfo?.system || 0} color="bg-purple-500" />
               </div>

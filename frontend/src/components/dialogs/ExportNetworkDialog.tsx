@@ -151,7 +151,7 @@ export function ExportNetworkDialog({
                   title={opt.desc}
                 >
                   <span className="text-sm font-semibold">{opt.label}</span>
-                  <span className="text-[10px] text-muted-foreground leading-tight">{opt.desc}</span>
+                  <span className="text-xs text-muted-foreground leading-tight">{opt.desc}</span>
                 </button>
               ))}
             </div>

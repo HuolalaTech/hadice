@@ -395,7 +395,7 @@ export const LogListView: React.FC<LogListViewProps> = React.memo(
                     )}
 
                     {/* Tag cell */}
-                    <div className="w-[150px] shrink-0 text-cyan-400 font-mono truncate pr-1">
+                    <div className="w-[150px] shrink-0 text-cyan-700 dark:text-cyan-400 font-mono truncate pr-1">
                       {entry.tag}
                     </div>
 
@@ -403,7 +403,7 @@ export const LogListView: React.FC<LogListViewProps> = React.memo(
                     <div
                       className={[
                         'flex-1 min-w-0 truncate font-mono',
-                        dupMerged ? 'text-orange-400' : 'text-foreground/90',
+                        dupMerged ? 'text-orange-700 dark:text-orange-400' : 'text-foreground/90',
                       ].join(' ')}
                     >
                       {entry.message}

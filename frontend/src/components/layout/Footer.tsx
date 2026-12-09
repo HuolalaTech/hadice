@@ -30,7 +30,7 @@ export function Footer(): React.JSX.Element {
 
   return (
     <>
-      <footer className="h-8 border-t border-border bg-card/30 px-4 flex items-center justify-between text-xs text-muted-foreground">
+      <footer className="h-8 border-t border-border bg-surface-subtle px-4 flex items-center justify-between text-xs text-muted-foreground">
         {/* 左侧状态信息 */}
         <div className="flex items-center gap-3">
           {/* 连接状态 */}
@@ -55,7 +55,7 @@ export function Footer(): React.JSX.Element {
               : '无'}
             {selectedDevice && (
               <span
-                className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] leading-none align-middle -translate-y-[1px] ${
+                className={`ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-xs leading-none align-middle -translate-y-[1px] ${
                   selectedDevice.platform === 'harmonyos'
                     ? 'bg-blue-600/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400'
                     : 'bg-green-700/15 text-green-700 dark:bg-green-500/20 dark:text-green-400'

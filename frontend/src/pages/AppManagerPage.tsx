@@ -229,10 +229,10 @@ export function AppManagerPage(): React.JSX.Element {
       </div>
 
       {/* 搜索和筛选区 */}
-      <div className="mb-4 flex items-center gap-4 flex-shrink-0">
+      <div className="mb-3 flex flex-wrap items-center gap-2 flex-shrink-0">
         {/* 搜索框 */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <div className="relative flex-1 min-w-[200px] max-w-md">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="搜索应用名称或包名..."
             value={searchTerm || ''}
@@ -245,7 +245,7 @@ export function AppManagerPage(): React.JSX.Element {
                 setSearchTerm('')
               }
             }}
-            className="pl-9"
+            className="pl-8"
           />
         </div>
 
@@ -254,8 +254,8 @@ export function AppManagerPage(): React.JSX.Element {
           captureEvent('app filter changed', { filter: v })
           setFilter(v as AppFilterType)
         }}>
-          <SelectTrigger className="w-[153.6px] h-9">
-            <Filter className="h-4 w-4 mr-2" />
+          <SelectTrigger className="w-[152px]">
+            <Filter className="h-3.5 w-3.5 mr-1.5" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -270,12 +270,12 @@ export function AppManagerPage(): React.JSX.Element {
         {/* 刷新按钮 */}
         <Button
           variant="outline"
-          size="sm"
+          size="default"
           onClick={fetchAppList}
           disabled={isLoading}
-          className="gap-2"
+          className="gap-1.5"
         >
-          <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           刷新
         </Button>
 

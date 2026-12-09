@@ -345,12 +345,12 @@ export function WebViewPagesPanel({
                         <div className="break-all font-medium text-foreground">
                           {displayWebViewTitle(page.title, page.url)}
                         </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                           {formatDateTime(page.seenAt)}
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2 align-top break-all font-mono text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2 align-top break-all font-mono text-xs text-muted-foreground">
                       {page.url}
                     </td>
                     <td className="px-3 py-2 align-top text-muted-foreground">{page.type || '-'}</td>
@@ -409,7 +409,7 @@ export function WebViewPagesPanel({
         </table>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
           记录 {pages.length}/{clampWebViewPagesMax(maxRecords)} 条 ·{' '}
           {autoRefresh ? `每 ${POLL_MS / 1000}s 自动扫描` : '已暂停自动扫描'}

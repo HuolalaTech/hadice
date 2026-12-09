@@ -787,7 +787,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
             >
               <span>网络请求</span>
               {requests.length > 0 && (
-                <span className="rounded-full bg-muted px-1.5 py-0.2 font-mono text-[10px] text-muted-foreground">
+                <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {requests.length}
                 </span>
               )}

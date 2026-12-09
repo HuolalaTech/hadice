@@ -201,7 +201,7 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
                           {app.processName || app.packageName}
                         </span>
                         {app.debuggable && (
-                          <span className="text-[10px] px-1 py-0 border rounded text-muted-foreground">
+                          <span className="text-xs px-1 py-0 border rounded text-muted-foreground">
                             debug
                           </span>
                         )}

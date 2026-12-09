@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, SquareArrowOutUpRight } from 'lucide-react'
 import { cn, NAV_HIGHLIGHT_CLS, NAV_HIGHLIGHT_EASE, NAV_HIGHLIGHT_MS } from '@/lib/utils'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { captureEvent } from '@/lib/posthog'
 import { APP_LAYOUT_ENABLED } from '@/modules/appLayout/enabled'
 import { usePanelStore } from '@/store/panelStore'
 import { useDeviceStore } from '@/store/deviceStore'
+import * as BackendApp from '../../../bindings/Hadice/backend/appservice'
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
 
 interface SidebarProps {
@@ -23,10 +24,9 @@ interface SidebarProps {
 
 const STORAGE_KEY = 'hadice-sidebar-collapsed'
 const EXPANDED_WIDTH = 160
-const COLLAPSED_WIDTH = 56
-/** 仅用于 width：快→慢，无过冲（过冲会反复 layout，易卡） */
-const WIDTH_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
-const WIDTH_MS = 320
+const COLLAPSED_WIDTH = 52
+const WIDTH_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const WIDTH_MS = 220
 
 function loadCollapsed(): boolean {
   try {
@@ -38,8 +38,7 @@ function loadCollapsed(): boolean {
 
 /**
  * 左侧导航栏组件
- * 仅展示未在独立窗口中打开的菜单项；已脱离主窗口的菜单不显示
- * 网络请求功能仅鸿蒙设备支持
+ * 保持平铺原序；已脱离至独立窗口的菜单保留并显示外链徽标，点击直接聚焦该窗口
  */
 export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.Element {
   const { panelOpenMap, refreshPanelState } = usePanelStore()
@@ -54,7 +53,6 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
     refreshPanelState()
     window.addEventListener('focus', refreshPanelState)
     const unlisten = EventsOn('navigateToPage', (menuId: string) => {
-      // 先乐观关闭，避免 WindowClosing 时 IsPanelWindowOpen 仍为 true 把侧栏又藏回去
       usePanelStore.getState().setPanelOpen(menuId, false)
       window.setTimeout(() => {
         void refreshPanelState()
@@ -71,12 +69,14 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
   const androidOnlyMenuIds = ['android-network-capture']
   const visibleItems = menuItems.filter(
     (item) =>
-      !(panelOpenMap[item.id] ?? false) &&
       (item.id !== 'app-layout' || APP_LAYOUT_ENABLED) &&
       (isHarmonyOS || !harmonyOnlyMenuIds.includes(item.id)) &&
       (!isHarmonyOS || !androidOnlyMenuIds.includes(item.id))
   )
-  const activeIdx = visibleItems.findIndex((item) => item.id === activeMenu)
+
+  const activeIdx = visibleItems.findIndex(
+    (item) => item.id === activeMenu && !(panelOpenMap[item.id] ?? false)
+  )
 
   function toggleCollapsed(): void {
     setAnimating(true)
@@ -96,52 +96,64 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
 
   return (
     <aside
-      className="relative border-r border-border bg-card/50 flex flex-col overflow-hidden shrink-0"
+      className="relative border-r border-border bg-surface-subtle flex flex-col overflow-hidden shrink-0"
       style={{
         width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH,
         transition: `width ${WIDTH_MS}ms ${WIDTH_EASE}`,
-        // ponytail: 动画期提示合成层；结束后清掉，避免常驻 will-change 占内存
         willChange: animating ? 'width' : 'auto',
         contain: 'layout style'
       }}
     >
       <TooltipProvider delayDuration={200}>
         <ScrollArea className="flex-1">
-          <nav className={cn('relative py-3 space-y-1', collapsed ? 'px-2' : 'px-3')}>
-            {/* 高亮块（与便捷工具同款）：py-3(12) 起步，项高 40 + space-y-1(4) 步进；当前项被过滤/脱离窗口时淡出 */}
+          <nav className={cn('relative py-2.5 space-y-1', collapsed ? 'px-1.5' : 'px-2.5')}>
+            {/* 高亮块：py-2.5(10) 起步，项高 32(h-8) + space-y-1(4) = 36 步进 */}
             <div
               aria-hidden
-              className={cn('pointer-events-none absolute h-10 rounded-lg', NAV_HIGHLIGHT_CLS)}
+              className={cn('pointer-events-none absolute h-8 rounded-md', NAV_HIGHLIGHT_CLS)}
               style={{
                 top: 0,
-                left: collapsed ? 8 : 12,
-                right: collapsed ? 8 : 12,
+                left: collapsed ? 6 : 10,
+                right: collapsed ? 6 : 10,
                 opacity: activeIdx < 0 ? 0 : 1,
-                transform: `translateY(${12 + Math.max(0, activeIdx) * 44}px)`,
-                transition: `transform ${NAV_HIGHLIGHT_MS}ms ${NAV_HIGHLIGHT_EASE}, opacity 200ms ease, left ${WIDTH_MS}ms ${WIDTH_EASE}, right ${WIDTH_MS}ms ${WIDTH_EASE}`,
+                transform: `translateY(${10 + Math.max(0, activeIdx) * 36}px)`,
+                transition: `transform ${NAV_HIGHLIGHT_MS}ms ${NAV_HIGHLIGHT_EASE}, opacity 160ms ease, left ${WIDTH_MS}ms ${WIDTH_EASE}, right ${WIDTH_MS}ms ${WIDTH_EASE}`,
                 willChange: 'transform'
               }}
             />
             {visibleItems.map((item) => {
               const Icon = item.icon
-              const isActive = activeMenu === item.id
+              const isDetached = panelOpenMap[item.id] ?? false
+              const isActive = !isDetached && activeMenu === item.id
               const button = (
                 <button
+                  type="button"
                   onClick={() => {
+                    if (isDetached) {
+                      const deviceKey =
+                        useDeviceStore.getState().selectedDevice?.connectKey ?? ''
+                      void BackendApp.OpenPanelWindowWithDevice(item.id, item.label, deviceKey)
+                      return
+                    }
                     if (isActive) return
                     captureEvent('menu used', {
                       menu_id: item.id,
                       menu_label: item.label,
-                      from_menu: activeMenu,
+                      from_menu: activeMenu
                     })
                     onMenuChange(item.id)
                   }}
                   className={cn(
-                    'relative w-full flex items-center rounded-lg text-sm font-medium transition-colors duration-300',
-                    collapsed ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5',
-                    'hover:bg-accent/50',
-                    isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+                    'relative w-full h-8 flex items-center rounded-md text-ui font-medium transition-colors duration-150',
+                    collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5',
+                    'hover:bg-accent/60',
+                    isActive
+                      ? 'text-primary'
+                      : isDetached
+                        ? 'text-muted-foreground/70 hover:text-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
                   )}
+                  aria-label={isDetached ? `${item.label}（已在独立窗口打开）` : item.label}
                 >
                   <Icon
                     className={cn(
@@ -149,68 +161,71 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
                       isActive ? 'text-primary' : 'text-muted-foreground'
                     )}
                   />
-                  {/* 不动画 max-width：折叠靠侧栏 overflow 裁切 + 快速淡出，减轻 layout 抖动 */}
                   <span
                     className={cn(
-                      'whitespace-nowrap overflow-hidden',
-                      collapsed
-                        ? 'w-0 opacity-0 pointer-events-none'
-                        : 'opacity-100'
+                      'whitespace-nowrap overflow-hidden flex-1 text-left',
+                      collapsed ? 'w-0 opacity-0 pointer-events-none flex-none' : 'opacity-100'
                     )}
                     style={{
                       transition: collapsed
-                        ? `opacity 120ms ease-out`
-                        : `opacity 180ms ease-out ${WIDTH_MS - 120}ms`
+                        ? 'opacity 100ms ease-out'
+                        : `opacity 150ms ease-out ${WIDTH_MS - 100}ms`
                     }}
                     aria-hidden={collapsed}
                   >
                     {item.label}
                   </span>
+                  {!collapsed && isDetached && (
+                    <SquareArrowOutUpRight
+                      className="h-3 w-3 shrink-0 text-primary/80"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {collapsed && isDetached && (
+                    <span
+                      className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               )
 
-              if (!collapsed) {
+              if (!collapsed && !isDetached) {
                 return <React.Fragment key={item.id}>{button}</React.Fragment>
               }
 
               return (
                 <Tooltip key={item.id}>
                   <TooltipTrigger asChild>{button}</TooltipTrigger>
-                  <TooltipContent side="right">{item.label}</TooltipContent>
+                  <TooltipContent side="right">
+                    {isDetached ? `${item.label}（独立窗口中，点击聚焦）` : item.label}
+                  </TooltipContent>
                 </Tooltip>
               )
             })}
           </nav>
         </ScrollArea>
 
-        <div className={cn('border-t border-border p-2', collapsed && 'px-1.5')}>
+        <div className={cn('border-t border-border p-1.5', collapsed && 'px-1.5')}>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  'w-full h-8 text-muted-foreground hover:text-foreground',
+                  'w-full h-7 text-muted-foreground hover:text-foreground',
                   collapsed ? 'px-0' : 'justify-between px-2'
                 )}
                 onClick={toggleCollapsed}
                 title={collapsed ? '展开菜单' : '折叠菜单'}
+                aria-label={collapsed ? '展开菜单' : '折叠菜单'}
               >
                 {!collapsed && <span className="text-xs">折叠</span>}
-                <span
-                  className="inline-flex"
-                  style={{
-                    // 小幅回弹只做在图标上（transform，不触 layout）
-                    transition: `transform ${WIDTH_MS}ms ${WIDTH_EASE}`,
-                    transform: animating ? 'scale(1.12)' : 'scale(1)'
-                  }}
-                >
-                  {collapsed ? (
-                    <ChevronsRight className="h-4 w-4 mx-auto" />
-                  ) : (
-                    <ChevronsLeft className="h-4 w-4" />
-                  )}
-                </span>
+                {collapsed ? (
+                  <ChevronsRight className="h-3.5 w-3.5 mx-auto" />
+                ) : (
+                  <ChevronsLeft className="h-3.5 w-3.5" />
+                )}
               </Button>
             </TooltipTrigger>
             {collapsed && <TooltipContent side="right">展开菜单</TooltipContent>}

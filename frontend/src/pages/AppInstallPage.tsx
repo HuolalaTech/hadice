@@ -1,14 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
-import {
-  Download,
-  AlertCircle,
-  Loader2,
-  FileText,
-  HardDrive,
-  Clock,
-  Folder,
-  History
-} from 'lucide-react'
+import { Download, History } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { WindowToggleButton } from '@/components/layout/WindowToggleButton'
@@ -20,7 +11,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { isHdcAvailable } from '@/lib/hdc'
 import { captureEvent } from '@/lib/posthog'
-import { formatFileSize } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { InstallHistoryList } from '@/components/app-install/InstallHistoryList'
 import { InstallSourcePicker } from '@/components/app-install/InstallSourcePicker'
@@ -125,9 +115,8 @@ export function AppInstallPage(): React.JSX.Element {
   const [isInstalling, setIsInstalling] = useState(false)
   const [parseError, setParseError] = useState<string | null>(null)
   const [fileModifiedTime, setFileModifiedTime] = useState<number | null>(null)
-  const [isDragging, setIsDragging] = useState(false)
+  const [isDragging] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
-  const dropZoneRef = useRef<HTMLDivElement>(null)
   const packageOperationIdRef = useRef(0)
   const currentPlatformRef = useRef(platform)
   const currentSourceTypeRef = useRef<InstallSourceType>(sourceType)
@@ -515,13 +504,28 @@ export function AppInstallPage(): React.JSX.Element {
     }
   }, [historyState])
 
+  const handleOpenExtractedFolder = useCallback(async () => {
+    if (!appInfo?.extractedHapPath) return
+    try {
+      const filePath = appInfo.extractedHapPath
+      const lastSlashIndex = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+      const folderPath = lastSlashIndex > 0 ? filePath.substring(0, lastSlashIndex) : filePath
+      const result = await window.hdc.openFolder(folderPath)
+      if (!result.success) {
+        toast.error(result.error || '打开文件夹失败')
+      }
+    } catch {
+      toast.error('打开文件夹失败')
+    }
+  }, [appInfo?.extractedHapPath])
+
   // 未连接设备
   if (!selectedDevice) {
     return (
-      <div className="p-6 h-full flex flex-col">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold flex items-center gap-3">
-            <Download className="h-6 w-6 text-primary" />
+      <div className="p-4 h-full flex flex-col">
+        <div className="mb-3">
+          <h1 className="text-lg font-semibold flex items-center gap-2">
+            <Download className="h-5 w-5 text-primary" />
             应用安装
             <WindowToggleButton />
             <HelpToggleButton />
@@ -535,224 +539,126 @@ export function AppInstallPage(): React.JSX.Element {
   }
 
   return (
-    <div className="p-6 h-full flex flex-col overflow-hidden">
-      {/* 标题栏 */}
-      <div className="mb-4 flex items-center justify-between flex-shrink-0">
-        <h1 className="text-2xl font-bold flex items-center gap-3">
-          <Download className="h-6 w-6 text-primary" />
+    <div className="p-4 h-full flex flex-col overflow-hidden">
+      {/* 标题栏：左标题 + 右侧仅放次级「安装历史」开关，主操作收敛到来源区 */}
+      <div className="mb-3 flex items-center justify-between gap-2 flex-shrink-0">
+        <h1 className="text-lg font-semibold flex items-center gap-2">
+          <Download className="h-5 w-5 text-primary" />
           应用安装
           <WindowToggleButton />
-            <HelpToggleButton />
+          <HelpToggleButton />
         </h1>
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant={isHistoryOpen ? 'secondary' : 'outline'}
-            className="gap-2"
-            onClick={() => setIsHistoryOpen((open) => !open)}
-            aria-expanded={isHistoryOpen}
-          >
-            <History className="h-4 w-4" aria-hidden="true" />
-            安装历史
-            {historyState.history.length > 0 && (
-              <Badge variant="secondary">{historyState.history.length}</Badge>
-            )}
-          </Button>
-          <Button
-            onClick={handleInstall}
-            disabled={isInstalling || isUrlPipelineBusy || !selectedFile}
-            className={`gap-2 ${!selectedFile ? 'opacity-50 cursor-not-allowed' : ''}`}
-          >
-            {isInstalling && !isUrlPipelineBusy ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                正在安装...
-              </>
-            ) : (
-              <>
-                <Download className="h-4 w-4" />
-                安装应用
-              </>
-            )}
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant={isHistoryOpen ? 'secondary' : 'outline'}
+          size="default"
+          className="gap-1.5"
+          onClick={() => setIsHistoryOpen((open) => !open)}
+          aria-expanded={isHistoryOpen}
+        >
+          <History className="h-3.5 w-3.5" aria-hidden="true" />
+          安装历史
+          {historyState.history.length > 0 && (
+            <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-xs font-mono tabular-nums">
+              {historyState.history.length}
+            </Badge>
+          )}
+        </Button>
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <div
-        className={cn(
-          'absolute inset-0 flex flex-col overflow-y-auto transition-transform duration-500 will-change-transform',
-          '[transition-timing-function:cubic-bezier(0.16,1,0.3,1)]',
-          isHistoryOpen ? 'pointer-events-none -translate-y-full' : 'translate-y-0'
-        )}
-        aria-hidden={isHistoryOpen}
-      >
-      <Card className="mb-4 flex-shrink-0">
-        <CardContent className="pt-6">
-          <InstallSourcePicker
-            platform={platform}
-            sourceType={sourceType}
-            url={sourceUrl}
-            isLocalBusy={isParsing || isInstalling}
-            isUrlWorking={isUrlPipelineBusy}
-            onSourceTypeChange={handleSourceTypeChange}
-            onUrlChange={setSourceUrl}
-            onSelectFile={handleSelectHapFile}
-            onDownload={handleDownloadPackage}
-          />
-        </CardContent>
-      </Card>
+        <div
+          className={cn(
+            'absolute inset-0 flex flex-col gap-3 overflow-y-auto transition-transform duration-200 will-change-transform',
+            '[transition-timing-function:cubic-bezier(0.22,1,0.36,1)]',
+            isHistoryOpen ? 'pointer-events-none -translate-y-full' : 'translate-y-0'
+          )}
+          aria-hidden={isHistoryOpen}
+        >
+          {/* 统一来源与操作面板（本地拖放/选包/安装 或 链接/二维码下载安装） */}
+          <Card className="flex-shrink-0">
+            <CardContent className="p-4">
+              <InstallSourcePicker
+                platform={platform}
+                sourceType={sourceType}
+                url={sourceUrl}
+                selectedFile={selectedFile}
+                fileSize={appInfo?.fileSize ?? null}
+                fileModifiedTime={fileModifiedTime ? formatDateTime(fileModifiedTime) : null}
+                extractedHapPath={appInfo?.extractedHapPath ?? null}
+                isParsing={isParsing}
+                parseError={parseError}
+                isInstalling={isInstalling && !isUrlPipelineBusy}
+                isUrlWorking={isUrlPipelineBusy}
+                isDragging={isDragging}
+                onSourceTypeChange={handleSourceTypeChange}
+                onUrlChange={setSourceUrl}
+                onSelectFile={handleSelectHapFile}
+                onInstall={handleInstall}
+                onDownload={handleDownloadPackage}
+                onOpenExtractedFolder={handleOpenExtractedFolder}
+              />
+            </CardContent>
+          </Card>
 
-      {/* 文件信息区域 */}
-      {selectedFile && (
-        <Card className="mb-4 flex-shrink-0">
-          <CardContent className="pt-6">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <FileText className="h-5 w-5 text-muted-foreground flex-shrink-0" />
-                  <span className="text-sm text-muted-foreground">文件路径</span>
-                </div>
-                <div className="text-sm font-mono break-all text-right flex-1 min-w-0">{selectedFile}</div>
-              </div>
-              {appInfo && (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <HardDrive className="h-5 w-5 text-muted-foreground flex-shrink-0" />
-                    <span className="text-sm text-muted-foreground">文件大小</span>
-                  </div>
-                  <div className="text-sm font-semibold text-right">{formatFileSize(appInfo.fileSize)}</div>
-                </div>
-              )}
-              {fileModifiedTime && (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <Clock className="h-5 w-5 text-muted-foreground flex-shrink-0" />
-                    <span className="text-sm text-muted-foreground">修改时间</span>
-                  </div>
-                  <div className="text-sm text-right">{formatDateTime(fileModifiedTime)}</div>
-                </div>
-              )}
-              {appInfo?.extractedHapPath && (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <Folder className="h-5 w-5 text-muted-foreground flex-shrink-0" />
-                    <span className="text-sm text-muted-foreground">解压路径</span>
-                  </div>
-                  <button
-                    onClick={async () => {
-                      try {
-                        // 获取文件所在目录（上一级目录）
-                        const filePath = appInfo.extractedHapPath!
-                        // 处理不同操作系统的路径分隔符
-                        const lastSlashIndex = Math.max(
-                          filePath.lastIndexOf('/'),
-                          filePath.lastIndexOf('\\')
-                        )
-                        const folderPath = lastSlashIndex > 0 
-                          ? filePath.substring(0, lastSlashIndex)
-                          : filePath
-                        const result = await window.hdc.openFolder(folderPath)
-                        if (!result.success) {
-                          toast.error(result.error || '打开文件夹失败')
-                        }
-                      } catch (error) {
-                        toast.error('打开文件夹失败')
-                      }
-                    }}
-                    className="text-sm font-mono break-all text-right flex-1 min-w-0 text-blue-500 hover:text-blue-600 hover:underline cursor-pointer"
-                    title="点击打开文件夹"
-                  >
-                    {appInfo.extractedHapPath}
-                  </button>
-                </div>
-              )}
-              {isParsing && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground pt-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  正在解析安装包信息...
-                </div>
-              )}
-              {parseError && (
-                <div className="flex items-center gap-2 text-sm text-destructive pt-2">
-                  <AlertCircle className="h-4 w-4" />
-                  {parseError}
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* 应用信息展示 */}
-      {appInfo && (
-        <Card className="mb-4 flex-shrink-0">
-          <CardContent className="pt-6">
-            {/* 应用图标和名称区域 */}
-            <div className="flex items-center gap-4 mb-6 pb-4 border-b">
-              {(appInfo.icon || appInfo.layeredIcon) && (
-                <div className="flex-shrink-0 w-16 h-16 rounded-lg bg-secondary/50 flex items-center justify-center overflow-hidden relative">
-                  {appInfo.layeredIcon ? (
-                    <div className="w-full h-full relative">
-                      {appInfo.layeredIcon.background && (
+          {/* 解析后的应用信息展示 */}
+          {appInfo && (
+            <Card className="flex-shrink-0">
+              <CardContent className="p-4">
+                {/* 应用图标和名称区域 */}
+                <div className="flex items-center gap-3 mb-4 pb-3 border-b border-border">
+                  {(appInfo.icon || appInfo.layeredIcon) && (
+                    <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-secondary/50 flex items-center justify-center overflow-hidden relative">
+                      {appInfo.layeredIcon ? (
+                        <div className="w-full h-full relative">
+                          {appInfo.layeredIcon.background && (
+                            <img
+                              src={appInfo.layeredIcon.background}
+                              alt={`${appInfo.appName} 背景`}
+                              className="w-full h-full rounded-lg object-cover absolute inset-0"
+                            />
+                          )}
+                          {appInfo.layeredIcon.foreground && (
+                            <img
+                              src={appInfo.layeredIcon.foreground}
+                              alt={`${appInfo.appName} 前景`}
+                              className="w-full h-full rounded-lg object-cover absolute inset-0"
+                            />
+                          )}
+                        </div>
+                      ) : appInfo.icon ? (
                         <img
-                          src={appInfo.layeredIcon.background}
-                          alt={`${appInfo.appName} 背景`}
-                          className="w-full h-full rounded-lg object-cover absolute inset-0"
+                          src={appInfo.icon}
+                          alt={appInfo.appName}
+                          className="w-full h-full rounded-lg object-cover"
                         />
-                      )}
-                      {appInfo.layeredIcon.foreground && (
-                        <img
-                          src={appInfo.layeredIcon.foreground}
-                          alt={`${appInfo.appName} 前景`}
-                          className="w-full h-full rounded-lg object-cover absolute inset-0"
-                        />
-                      )}
+                      ) : null}
                     </div>
-                  ) : appInfo.icon ? (
-                    <img
-                      src={appInfo.icon}
-                      alt={appInfo.appName}
-                      className="w-full h-full rounded-lg object-cover"
-                    />
-                  ) : null}
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-base font-semibold leading-snug truncate">
+                      {appInfo.appName}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground font-mono">
+                      <span>
+                        v{appInfo.versionName} ({appInfo.versionCode})
+                      </span>
+                      <span className="text-muted-foreground/40">·</span>
+                      <span className="break-all">{appInfo.bundleName}</span>
+                    </div>
+                  </div>
                 </div>
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="text-xl font-bold mb-2">{appInfo.appName}</div>
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span>
-                    {appInfo.versionName} ({appInfo.versionCode})
-                  </span>
-                  <span className="text-muted-foreground/50">|</span>
-                  <span className="font-mono break-all">{appInfo.bundleName}</span>
-                </div>
-              </div>
-              <Button
-                onClick={handleInstall}
-                disabled={isInstalling || isUrlPipelineBusy || !selectedFile}
-                className="flex-shrink-0 gap-2"
-              >
-                {isInstalling && !isUrlPipelineBusy ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    正在安装...
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4" />
-                    安装应用
-                  </>
-                )}
-              </Button>
-            </div>
 
-            <Tabs defaultValue="basic" className="w-full">
-              <TabsList className="grid w-full grid-cols-3">
-                <TabsTrigger value="basic">基本信息</TabsTrigger>
-                <TabsTrigger value="permissions">权限列表</TabsTrigger>
-                <TabsTrigger value="abilities">能力信息</TabsTrigger>
-              </TabsList>
+                <Tabs defaultValue="basic" className="w-full">
+                  <TabsList>
+                    <TabsTrigger value="basic">基本信息</TabsTrigger>
+                    <TabsTrigger value="permissions">
+                      权限列表 ({appInfo.permissions.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="abilities">
+                      能力信息 ({appInfo.abilities?.length ?? 0})
+                    </TabsTrigger>
+                  </TabsList>
 
               {/* 基本信息 */}
               <TabsContent value="basic" className="mt-4 space-y-4">
@@ -910,32 +816,12 @@ export function AppInstallPage(): React.JSX.Element {
           </CardContent>
         </Card>
       )}
-
-      {/* 未选择文件时的提示信息 */}
-      {!selectedFile && (
-        <Card
-          ref={dropZoneRef}
-          className={`flex-1 flex items-center justify-center transition-all duration-200 ${
-            isDragging ? 'ring-2 ring-primary bg-primary/10' : ''
-          }`}
-          // data-file-drop-target 是 @wailsio/runtime alpha.79 识别文件拖放区域的必需属性
-          data-file-drop-target
-        >
-          <div className="text-center text-muted-foreground p-8">
-            <Download className={`h-16 w-16 mx-auto mb-4 ${isDragging ? 'opacity-60 animate-pulse' : 'opacity-30'}`} />
-            <p className="text-lg">点击"选择安装包"</p>
-            <p className="text-sm mt-2">
-              或将文件拖放到此处(支持{selectedDevice?.platform === 'android' ? '.apk、.zip、.gz、.7z、.tar等' : '.hap、.hsp、.har、.zip、.gz、.7z、.tar等'}格式)
-            </p>
-          </div>
-        </Card>
-      )}
       </div>
 
       <div
         className={cn(
-          'absolute inset-0 transition-transform duration-500 will-change-transform',
-          '[transition-timing-function:cubic-bezier(0.16,1,0.3,1)]',
+          'absolute inset-0 transition-transform duration-200 will-change-transform',
+          '[transition-timing-function:cubic-bezier(0.22,1,0.36,1)]',
           isHistoryOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full'
         )}
         aria-hidden={!isHistoryOpen}

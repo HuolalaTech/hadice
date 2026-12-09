@@ -154,9 +154,9 @@ export function PerformanceMonitorPage(): React.JSX.Element {
   // 未连接设备
   if (!selectedDevice) {
     return (
-      <div className="p-6 h-full flex flex-col">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold flex items-center gap-3">
+      <div className="p-4 h-full flex flex-col">
+        <div className="mb-3">
+          <h1 className="text-lg font-semibold flex items-center gap-2">
             <Activity className="h-6 w-6 text-primary" />
             性能监控
             <WindowToggleButton />
@@ -173,10 +173,10 @@ export function PerformanceMonitorPage(): React.JSX.Element {
   const isAndroid = isAndroidDevice(selectedDevice?.platform)
 
   return (
-    <div className="p-6 h-full flex flex-col overflow-auto">
+    <div className="p-4 h-full flex flex-col overflow-auto">
       {/* 标题栏和控制区 */}
-      <div className="mb-4 flex items-center justify-between flex-shrink-0">
-        <h1 className="text-2xl font-bold flex items-center gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+        <h1 className="text-lg font-semibold flex items-center gap-2">
           <Activity className="h-6 w-6 text-primary" />
           性能监控
           <WindowToggleButton />
@@ -251,7 +251,7 @@ export function PerformanceMonitorPage(): React.JSX.Element {
       />
 
       {/* 图表卡片 - 按2列流式排列，安卓隐藏IPC/IO后自动前移补位 */}
-      <div className="grid grid-cols-2 gap-4 mb-4 flex-shrink-0">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3 flex-shrink-0">
         <CpuChart
           data={chartDataMemo}
           cpuInfo={cpuInfo}

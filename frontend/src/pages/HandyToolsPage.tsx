@@ -135,12 +135,12 @@ function JsonNode({ name, value, signal }: { name?: string; value: unknown; sign
     <div className="pl-4">
       <div className="group flex items-center gap-1">
         <button type="button" className="flex items-center gap-1 py-0.5 hover:text-primary" onClick={() => setOpen(!open)}>
-          <ChevronDown className={cn('h-3 w-3 shrink-0 transition-transform duration-300 [transition-timing-function:cubic-bezier(0.22,1.15,0.36,1)]', !open && '-rotate-90')} />
+          <ChevronDown className={cn('h-3 w-3 shrink-0 transition-transform duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', !open && '-rotate-90')} />
           {name !== undefined && <span className="text-primary">"{name}": </span>}<span>{bracket[0]}{!open && ` … ${entries.length} 项 ${bracket[1]}`}</span>
         </button>
         <button type="button" title="复制该节点 JSON" className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover:opacity-100" onClick={() => copyText(JSON.stringify(value, null, 2))}><Copy className="h-3 w-3" /></button>
       </div>
-      <div className={cn('grid transition-all duration-300 [transition-timing-function:cubic-bezier(0.22,1.15,0.36,1)]', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}>
+      <div className={cn('grid transition-all duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}>
         <div className="min-h-0 overflow-hidden">
           {entries.map(([k, v]) => <JsonNode key={k} name={k} value={v} signal={signal} />)}
           <div className="py-0.5 pl-4">{bracket[1]}</div>
@@ -243,7 +243,7 @@ function DiffTool(): React.JSX.Element {
 
 /* ---------------- 简易 Postman（走 Go 后端绕 CORS） ---------------- */
 /** 折叠动画：快→慢 + 轻微过冲阻尼 */
-const foldWrap = (open: boolean): string => cn('grid transition-all duration-500 [transition-timing-function:cubic-bezier(0.22,1.15,0.36,1)]', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')
+const foldWrap = (open: boolean): string => cn('grid transition-all duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')
 interface HttpHistItem { method: string; url: string; headers: string; body: string; status: string; elapsed: number; respBody: string; respHeaders: Record<string, string>; time: string; ok: boolean }
 function parseHttpHist(raw: string): HttpHistItem[] { try { const v: unknown = JSON.parse(raw); return Array.isArray(v) ? (v as HttpHistItem[]) : [] } catch { return [] } }
 function PostmanTool(): React.JSX.Element {
@@ -304,7 +304,7 @@ function PostmanTool(): React.JSX.Element {
                 <Badge variant={h.ok ? 'success' : 'destructive'}>{h.ok ? h.status.split(' ')[0] || 'OK' : '失败'}</Badge>
                 <span className="w-14 shrink-0 font-mono text-xs font-medium">{h.method}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs" title={h.url}>{h.url}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{h.time} · {h.elapsed}ms</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{h.time} · {h.elapsed}ms</span>
                 <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setMethod(h.method); setUrl(h.url); setHeaders(h.headers); setBody(h.body); setError(h.ok ? '' : h.respBody); setResp(h.ok ? { statusText: h.status, elapsed: h.elapsed, headers: h.respHeaders, body: h.respBody } : null); setRespOpen(true) }}>恢复</Button>
                 <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" title="删除" onClick={() => setHistRaw(JSON.stringify(httpHistory.filter((_, x) => x !== i)))}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
               </div>
@@ -583,13 +583,13 @@ function EncodeTool(): React.JSX.Element {
   }
   const section = (dir: 'enc' | 'dec', title: string, sub: string): React.JSX.Element => (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between px-0.5"><span className="text-sm font-semibold">{title}</span><span className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{sub}</span></div>
+      <div className="mb-1.5 flex items-baseline justify-between px-0.5"><span className="text-sm font-semibold">{title}</span><span className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{sub}</span></div>
       <div className="grid grid-cols-2 gap-2">
         {ENC_MODES.filter((m) => m.dir === dir).map((m) => (
           <button key={m.id} type="button" title={`${m.label}（${m.hint}）`} onClick={() => { trackHandy('encode_run', { mode: m.id, dir: m.dir }); setMode(m.id); void runWith(() => m.run(input)) }}
             className={cn('rounded-md border px-2.5 py-2 text-left transition-colors', mode.id === m.id ? 'border-primary bg-primary/10 ring-1 ring-primary/30' : 'border-border bg-background/60 hover:border-primary/40 hover:bg-primary/5')}>
             <div className={cn('truncate text-[13px] font-medium leading-5', mode.id === m.id && 'text-primary')}>{m.label}</div>
-            <div className="truncate text-[11px] leading-4 text-muted-foreground">{m.hint}</div>
+            <div className="truncate text-xs leading-4 text-muted-foreground">{m.hint}</div>
           </button>
         ))}
       </div>
@@ -600,7 +600,7 @@ function EncodeTool(): React.JSX.Element {
       {/* 左：转换方式（参考图：分组双列卡片，点卡直接转换） */}
       <div className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card/40" style={{ width: panelW }}>
         <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
-          <div><div className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">Toolbox</div><div className="text-base font-semibold leading-6">转换方式</div></div>
+          <div><div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Toolbox</div><div className="text-base font-semibold leading-6">转换方式</div></div>
           <Badge variant="secondary" className="rounded-full">{busy ? '转换中…' : `${ENC_MODES.length} 种`}</Badge>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-auto p-2.5">
@@ -620,17 +620,17 @@ function EncodeTool(): React.JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card/40">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <div className="flex items-baseline gap-2"><span className="text-[9px] font-medium uppercase tracking-[0.18em] text-muted-foreground">Source</span><span className="text-xs font-semibold">输入内容</span><span className="text-[10px] text-muted-foreground">{input.length} 字符</span></div>
-            <Badge variant="outline" className="rounded-full text-[9px]">TEXT</Badge>
+            <div className="flex items-baseline gap-2"><span className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Source</span><span className="text-xs font-semibold">输入内容</span><span className="text-xs text-muted-foreground">{input.length} 字符</span></div>
+            <Badge variant="outline" className="rounded-full text-xs">TEXT</Badge>
           </div>
           <XTextarea className={cn(taCls, 'min-h-0 flex-1 resize-none rounded-none border-0 shadow-none focus-visible:ring-0')} placeholder="粘贴需要进行转换的字符串" value={input} onChange={(e) => setInput(e.target.value)} />
         </section>
         {err && <div className="shrink-0 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">{err}</div>}
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card/40">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <div className="flex items-baseline gap-2"><span className="text-[9px] font-medium uppercase tracking-[0.18em] text-muted-foreground">Output</span><span className="text-xs font-semibold">转换结果</span><span className="text-[10px] text-muted-foreground">{mode.label}{output ? ` · ${output.length} 字符` : ''}</span></div>
+            <div className="flex items-baseline gap-2"><span className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Output</span><span className="text-xs font-semibold">转换结果</span><span className="text-xs text-muted-foreground">{mode.label}{output ? ` · ${output.length} 字符` : ''}</span></div>
             <div className="flex items-center gap-1">
-              <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={!output} onClick={() => { setInput(output); setOutput('') }}>用作输入</Button>
+              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={!output} onClick={() => { setInput(output); setOutput('') }}>用作输入</Button>
               <CopyBtn text={output} />
             </div>
           </div>
@@ -1050,7 +1050,7 @@ function TimestampTool(): React.JSX.Element {
           <div className="flex flex-wrap gap-2">
             {quick.map((q) => <Button key={q.label} size="sm" variant="outline" className={q.cls} onClick={() => setTs(String(q.value()))}>{q.label}</Button>)}
           </div>
-          <div className="mt-2 text-[11px] text-muted-foreground">点击后填入右侧输入框并自动解析</div>
+          <div className="mt-2 text-xs text-muted-foreground">点击后填入右侧输入框并自动解析</div>
         </section>
         <section className={card}>
           <div className="mb-2 text-sm font-semibold">日期 → 时间戳</div>
@@ -1070,7 +1070,7 @@ function TimestampTool(): React.JSX.Element {
               <Button size="sm" variant="outline" onClick={() => setTs('')}>清空</Button>
             </div>
           </div>
-          <div className="mt-2 text-[11px] text-muted-foreground">支持秒/毫秒/微秒/纳秒、浮点秒、ISO、中文日期、紧凑日期与 now/today/yesterday，按本地时区解析无时区字符串（输入即自动解析）</div>
+          <div className="mt-2 text-xs text-muted-foreground">支持秒/毫秒/微秒/纳秒、浮点秒、ISO、中文日期、紧凑日期与 now/today/yesterday，按本地时区解析无时区字符串（输入即自动解析）</div>
           {ts.trim() && !parsed && <div className="mt-2 text-xs text-red-500">无法识别该时间格式</div>}
         </section>
         <section className={card}>
@@ -1088,7 +1088,7 @@ function TimestampTool(): React.JSX.Element {
       </div>
       <section className={cn(card, 'p-0 overflow-hidden lg:col-span-2')}>
         <button type="button" aria-expanded={calcOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold hover:bg-muted/40" onClick={() => setCalcOpen(!calcOpen)}>
-          <ChevronDown className={cn('h-4 w-4 transition-transform duration-300 [transition-timing-function:cubic-bezier(0.22,1.15,0.36,1)]', !calcOpen && '-rotate-90')} />
+          <ChevronDown className={cn('h-4 w-4 transition-transform duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', !calcOpen && '-rotate-90')} />
           时间计算器
           <span className="text-xs font-normal text-muted-foreground">时间差 / 时间加减（支持任意格式输入）</span>
         </button>
@@ -1287,7 +1287,7 @@ function TomlYamlTool(): React.JSX.Element {
         <Button size="sm" variant="secondary" disabled={!output} onClick={swap}>反向并回填</Button>
         <CopyBtn text={output} />
         <Button size="sm" variant="ghost" onClick={() => { setInput(''); setOutput(''); setErr('') }}>清空</Button>
-        <span className="text-[11px] text-muted-foreground">结果自动美化：JSON / YAML 均 2 空格缩进，TOML 标准表排版</span>
+        <span className="text-xs text-muted-foreground">结果自动美化：JSON / YAML 均 2 空格缩进，TOML 标准表排版</span>
       </div>
       {err && <div className="shrink-0 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">{FMT_NAME[conv.from]} 解析/转换失败：{err}</div>}
       <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-2">
@@ -1296,7 +1296,7 @@ function TomlYamlTool(): React.JSX.Element {
           <XTextarea className={cn(taCls, 'min-h-0 flex-1 resize-none')} value={input} onChange={(e) => setInput(e.target.value)} placeholder={`粘贴 ${FMT_NAME[conv.from]} 内容…`} />
         </div>
         <div className="flex min-h-0 flex-col">
-          <div className="mb-1 flex items-center gap-2"><Label>输出（{FMT_NAME[conv.to]}，已美化）</Label><Badge variant="outline">{conv.to.toUpperCase()}</Badge>{output && <span className="text-[10px] text-muted-foreground">{output.length} 字符</span>}</div>
+          <div className="mb-1 flex items-center gap-2"><Label>输出（{FMT_NAME[conv.to]}，已美化）</Label><Badge variant="outline">{conv.to.toUpperCase()}</Badge>{output && <span className="text-xs text-muted-foreground">{output.length} 字符</span>}</div>
           <div className="relative min-h-0 flex-1">
             <Textarea readOnly className={cn(taCls, 'h-full min-h-0 resize-none')} value={output} placeholder="" />
             {!output && <div className="pointer-events-none absolute inset-0 grid place-items-center text-xs text-muted-foreground">{err ? '转换失败，详见上方提示' : '等待转换'}</div>}
@@ -1326,7 +1326,7 @@ const TOOLS = [
 
 /** 左栏折叠动画：快起慢停 + 轻微过冲阻尼（与应用布局同款曲线） */
 const HANDY_PANEL_MS = 420
-const HANDY_PANEL_EASE = 'cubic-bezier(0.22, 1.15, 0.36, 1)'
+const HANDY_PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 /** 高亮块：项高固定（展开/折叠均 32px），按索引 translateY，免测量；曲线/配色与主菜单共用 NAV_HIGHLIGHT_* */
 export function HandyToolsPage(): React.JSX.Element {
   const [active, setActive] = useStored('hadice-handy-active', 'json')

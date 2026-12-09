@@ -1,0 +1,28 @@
+/*
+ * Hadice 可替换等宽字体声明
+ *
+ * 更换字体方式（二选一）：
+ * 1. 直接将新字体文件覆盖到 frontend/src/assets/fonts/OpenMono-Regular.ttf
+ * 2. 将新字体文件（.ttf / .woff2 / .otf）放入 frontend/src/assets/fonts/，
+ *    并修改下方 @font-face 中的 url(...) 与 format(...) 即可。
+ *
+ * 全局 CSS 变量 --font-mono（index.css）与终端 MONO_FONT_FAMILY（lib/utils.ts）
+ * 均优先使用 'HadiceMono'，无需逐页修改业务组件。
+ */
+@font-face {
+  font-family: 'HadiceMono';
+  src: url('../assets/fonts/OpenMono-Regular.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 可选：如果新字体提供独立 Bold 字重，取消注释并填入文件名即可
+@font-face {
+  font-family: 'HadiceMono';
+  src: url('../assets/fonts/OpenMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+*/
