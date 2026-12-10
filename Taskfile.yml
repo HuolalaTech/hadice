@@ -22,6 +22,9 @@ tasks:
         - agent/include/helper_dex.h
         - agent/build/arm64-v8a/libnetwork_agent.so
         - agent/build/armeabi-v7a/libnetwork_agent.so
+      Set SKIP_AGENT_BUILD=true when prebuilt agent artifacts are already present (e.g. CI).
+    status:
+      - 'test "${SKIP_AGENT_BUILD:-false}" = "true" && test -f agent/build/arm64-v8a/libnetwork_agent.so && test -f agent/build/armeabi-v7a/libnetwork_agent.so'
     cmds:
       - cmd: powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./agent/build.ps1
         platforms: [windows]
@@ -124,6 +127,7 @@ tasks:
         if [ -f NOTICE ]; then cp NOTICE "$RESOURCES/NOTICE"; fi
         if [ -f assets/NOTICE ]; then cp assets/NOTICE "$RESOURCES/THIRD_PARTY_NOTICE"; fi
         if [ -f LICENSE ]; then cp LICENSE "$RESOURCES/LICENSE"; fi
+      - bash build/darwin/sign_and_notarize.sh sign-app "{{.DIST_DIR}}/macos-arm64/{{.APP_NAME}}.app"
       - |
         TMP_DIR=$(mktemp -d)
         DMG_TMP_DIR="$TMP_DIR/dmg"
@@ -140,6 +144,7 @@ tasks:
           "{{.DIST_DIR}}/macos-arm64/$DMG_FILENAME"
         rm -rf "$TMP_DIR"
         echo "Created DMG: {{.DIST_DIR}}/macos-arm64/$DMG_FILENAME"
+        bash build/darwin/sign_and_notarize.sh sign-and-notarize-dmg "{{.DIST_DIR}}/macos-arm64/$DMG_FILENAME" "{{.DIST_DIR}}/macos-arm64/{{.APP_NAME}}.app"
 
   package:macos:amd64:
     summary: Packages macOS AMD64 application with DMG
@@ -159,6 +164,7 @@ tasks:
         if [ -f NOTICE ]; then cp NOTICE "$RESOURCES/NOTICE"; fi
         if [ -f assets/NOTICE ]; then cp assets/NOTICE "$RESOURCES/THIRD_PARTY_NOTICE"; fi
         if [ -f LICENSE ]; then cp LICENSE "$RESOURCES/LICENSE"; fi
+      - bash build/darwin/sign_and_notarize.sh sign-app "{{.DIST_DIR}}/macos-amd64/{{.APP_NAME}}.app"
       - |
         TMP_DIR=$(mktemp -d)
         DMG_TMP_DIR="$TMP_DIR/dmg"
@@ -175,6 +181,7 @@ tasks:
           "{{.DIST_DIR}}/macos-amd64/$DMG_FILENAME"
         rm -rf "$TMP_DIR"
         echo "Created DMG: {{.DIST_DIR}}/macos-amd64/$DMG_FILENAME"
+        bash build/darwin/sign_and_notarize.sh sign-and-notarize-dmg "{{.DIST_DIR}}/macos-amd64/$DMG_FILENAME" "{{.DIST_DIR}}/macos-amd64/{{.APP_NAME}}.app"
 
   package:windows:amd64:
     summary: Packages Windows AMD64 installer and portable ZIP

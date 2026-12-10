@@ -153,7 +153,13 @@ tasks:
       - cp {{.BIN_DIR}}/{{.APP_NAME}} {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS
       - cp build/darwin/Info.plist {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents
       - 'if [ -d {{.BIN_DIR}}/bin ]; then cp -r {{.BIN_DIR}}/bin {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/; fi'
-      - task: '{{if and (eq OS "darwin") (eq (.SIGN | default "false") "true")}}codesign:adhoc{{else}}codesign:skip{{end}}'
+      - task: '{{if eq OS "darwin"}}codesign:app{{else}}codesign:skip{{end}}'
+
+  codesign:app:
+    summary: Signs the app bundle (Developer ID if configured, otherwise ad-hoc)
+    internal: true
+    cmds:
+      - bash build/darwin/sign_and_notarize.sh sign-app "{{.BIN_DIR}}/{{.APP_NAME}}.app"
 
   codesign:adhoc:
     summary: Ad-hoc signs the app bundle (macOS only)
@@ -202,6 +208,7 @@ tasks:
         rm -rf "$TMP_DIR"
 
         echo "DMG created successfully: $DMG_PATH"
+        bash build/darwin/sign_and_notarize.sh sign-and-notarize-dmg "$DMG_PATH" "$APP_BUNDLE"
     vars:
       BIN_DIR: '{{.BIN_DIR | default "bin"}}'
 

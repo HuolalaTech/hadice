@@ -6,7 +6,7 @@ version: "3"
 info:
   companyName: "Hadice"
   productName: "Hadice"
-  productIdentifier: "com.haivo.hadice"
+  productIdentifier: "com.szhll.harmonyhadice"
   description: "安卓&鸿蒙调试工具"
   copyright: "(c) 2026, Haivo"
   version: "2.4.0"
