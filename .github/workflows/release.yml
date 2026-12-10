@@ -38,7 +38,7 @@ concurrency:
 
 env:
   GO_VERSION: "1.25.0"
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
   WAILS_VERSION: "v3.0.0-beta.30"
 
 jobs:
@@ -68,7 +68,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -104,7 +104,7 @@ jobs:
   build-macos:
     name: Build & Sign macOS (${{ matrix.arch }})
     needs: [prepare, build-agent]
-    runs-on: macos-14
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
