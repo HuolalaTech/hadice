@@ -78,11 +78,14 @@ jobs:
           set -euo pipefail
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          # Accept licenses without failing on SIGPIPE from `yes`
+          (set +o pipefail; yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true)
           if ! ls "$SDK"/platforms/android-{35,34,33,32,31,30,29,28,27,26}/android.jar >/dev/null 2>&1; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           fi
           if [ ! -d "$SDK/ndk" ] || [ -z "$(ls -A "$SDK/ndk" 2>/dev/null)" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653"
+            "$SDKMANAGER" "ndk;25.2.9519653"
           fi
 
       - name: Build Android JVMTI agent
