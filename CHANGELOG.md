@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+
+## [2.4.1] - 2026-12-10
+
+### Added
+- 2.4.0版本; 调整抓包菜单UI
+
+### Fixed
+- release 推送 HadiceVersion.json 前先 pull --rebase 避免并发提交冲突
+- 切换 macos-latest runner 并升级 Node.js 至 24
+- 避免 yes | sdkmanager 在 pipefail 下触发 SIGPIPE 失败
+
 ## [2.4.0] - 2026-12-09
 
 - 优化鸿蒙投屏连接速度与稳定性
