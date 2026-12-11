@@ -11,10 +11,11 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -1200,7 +1201,8 @@ export function NetworkCapturePage(): React.JSX.Element {
                       <DropdownMenuTrigger asChild>
                         <Button
                           size="sm"
-                          className="h-9 w-6 px-0 rounded-none rounded-r-md border-l border-primary-foreground/20 bg-primary/90 hover:bg-primary/80"
+                          disabled={!selectedHiProfilerApp}
+                          className="h-9 w-6 px-0 rounded-none rounded-r-md border-l border-primary-foreground/20"
                           aria-label="ArkHook 启动选项"
                         >
                           <ChevronDown className="h-3.5 w-3.5" />
@@ -1210,13 +1212,20 @@ export function NetworkCapturePage(): React.JSX.Element {
                         <TooltipProvider delayDuration={0}>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <DropdownMenuCheckboxItem
-                                checked={arkHookWaitForLaunch}
-                                onCheckedChange={(checked) => setArkHookWaitForLaunch(checked === true)}
-                                onSelect={(e) => e.preventDefault()}
+                              <DropdownMenuItem
+                                className="gap-2 cursor-pointer"
+                                onSelect={(e) => {
+                                  e.preventDefault()
+                                  setArkHookWaitForLaunch((prev) => !prev)
+                                }}
                               >
-                                启动时等待Hook
-                              </DropdownMenuCheckboxItem>
+                                <Checkbox
+                                  checked={arkHookWaitForLaunch}
+                                  tabIndex={-1}
+                                  className="pointer-events-none"
+                                />
+                                <span>启动时等待Hook</span>
+                              </DropdownMenuItem>
                             </TooltipTrigger>
                             <TooltipContent side="left" className="max-w-xs text-xs leading-relaxed">
                               在重新启动进程时会将其卡在 ArkTS 业务代码执行之前进行ArkHook代码注入, 这能抓住启动阶段的最早的网络请求.

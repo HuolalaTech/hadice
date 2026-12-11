@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
+import { Decoration, type DecorationSet, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { RangeSetBuilder, type Extension } from '@codemirror/state'
 import { json } from '@codemirror/lang-json'
 import { foldAll, syntaxTree, unfoldAll } from '@codemirror/language'
 import { linter, type Diagnostic, type LintSource } from '@codemirror/lint'
-import { ChevronsDownUp, ChevronsUpDown, Plus, Trash2, TestTube, XCircle } from 'lucide-react'
+import { Check, ChevronsDownUp, ChevronsUpDown, Copy, Plus, Trash2, TestTube, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -31,6 +33,10 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { BodySearchBar } from '@/components/network/NetworkRequestDetail'
+import { copyTextToClipboard } from '@/lib/clipboard'
+import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
+import { MONO_FONT_FAMILY } from '@/lib/utils'
 import type { MockConfig, MockRule, MockResponseMode, MockReplaceRule } from '@/types/hdc'
 import { useThemeStore } from '@/store/themeStore'
 
@@ -549,8 +555,43 @@ function ReplaceModeConfig({
 
   const [headers, setHeaders] = useState<Array<{ key: string; value: string }>>(headersFromConfig)
   const [bodyFolded, setBodyFolded] = useState(false)
+  const [bodyCopied, setBodyCopied] = useState(false)
+  const [bodySearchQuery, setBodySearchQuery] = useState('')
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0)
   const isInternalUpdateRef = useRef(false)
   const bodyEditorViewRef = useRef<EditorView | null>(null)
+
+  const bodyText = config.body || ''
+  const bodySearchMatches = useMemo(() => {
+    if (!bodySearchQuery.trim()) return []
+    return findSearchMatches(bodyText, buildSearchRegex(bodySearchQuery, false))
+  }, [bodyText, bodySearchQuery])
+  const bodyMatchCount = bodySearchMatches.length
+  const safeActiveMatchIndex = bodyMatchCount > 0 ? activeMatchIndex % bodyMatchCount : 0
+
+  useEffect(() => {
+    setActiveMatchIndex(0)
+  }, [bodySearchQuery])
+
+  useEffect(() => {
+    const view = bodyEditorViewRef.current
+    if (!view || !bodySearchQuery.trim() || bodySearchMatches.length === 0) return
+    const target = bodySearchMatches[safeActiveMatchIndex]
+    if (!target || target.start > view.state.doc.length) return
+    view.dispatch({
+      effects: EditorView.scrollIntoView(target.start, { y: 'center' })
+    })
+  }, [bodySearchQuery, safeActiveMatchIndex, bodySearchMatches])
+
+  const handleCopyBody = async (): Promise<void> => {
+    const success = await copyTextToClipboard(bodyText)
+    if (success) {
+      setBodyCopied(true)
+      setTimeout(() => setBodyCopied(false), 2000)
+    } else {
+      toast.error('复制失败')
+    }
+  }
 
   // 当 config.headers 从外部变化时，同步到本地状态（排除内部更新）
   useEffect(() => {
@@ -651,51 +692,121 @@ function ReplaceModeConfig({
       {/* 响应体 */}
       <div className="min-w-0 overflow-hidden">
         <label className="text-sm font-medium mb-2 block">Body (响应体):</label>
-        <JsonBodyEditor
-          value={config.body || ''}
-          onChange={(e) => onConfigChange({ body: e.target.value })}
-          onCreateEditor={(view) => {
-            bodyEditorViewRef.current = view
-          }}
-          className="h-[520px]"
-        />
-        <div className="flex gap-2 mt-2 items-center">
-          <Button variant="outline" size="sm" onClick={onFormatJson}>
-            格式化 JSON
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 w-8 p-0"
-            title={bodyFolded ? '全部展开' : '全部折叠'}
-            onClick={() => {
-              const view = bodyEditorViewRef.current
-              if (!view) return
-              if (bodyFolded) {
-                unfoldAll(view)
-                setBodyFolded(false)
-              } else {
-                foldAll(view)
-                setBodyFolded(true)
-              }
+        <div
+          className="relative min-w-0 overflow-hidden rounded-md border border-border bg-card"
+          style={{ width: '98%', maxWidth: '98%' }}
+        >
+          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0 flex-shrink-0"
+              onClick={() => void handleCopyBody()}
+              title="复制"
+              aria-label="复制 Body"
+            >
+              {bodyCopied ? (
+                <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </Button>
+            <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onFormatJson}>
+              格式化 JSON
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 w-7 p-0"
+              title={bodyFolded ? '全部展开' : '全部折叠'}
+              aria-label={bodyFolded ? '全部展开' : '全部折叠'}
+              onClick={() => {
+                const view = bodyEditorViewRef.current
+                if (!view) return
+                if (bodyFolded) {
+                  unfoldAll(view)
+                  setBodyFolded(false)
+                } else {
+                  foldAll(view)
+                  setBodyFolded(true)
+                }
+              }}
+            >
+              {bodyFolded ? (
+                <ChevronsUpDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronsDownUp className="h-3.5 w-3.5" />
+              )}
+            </Button>
+            <BodySearchBar
+              value={bodySearchQuery}
+              onChange={setBodySearchQuery}
+              matchCount={bodyMatchCount}
+              activeIndex={safeActiveMatchIndex}
+              onPrev={() => setActiveMatchIndex((prev) => (prev - 1 + bodyMatchCount) % bodyMatchCount)}
+              onNext={() => setActiveMatchIndex((prev) => (prev + 1) % bodyMatchCount)}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs ml-auto text-muted-foreground hover:text-foreground"
+              onClick={() => onConfigChange({ body: '' })}
+            >
+              清空
+            </Button>
+          </div>
+          <JsonBodyEditor
+            value={bodyText}
+            onChange={(e) => onConfigChange({ body: e.target.value })}
+            onCreateEditor={(view) => {
+              bodyEditorViewRef.current = view
             }}
-          >
-            {bodyFolded ? (
-              <ChevronsUpDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronsDownUp className="h-3.5 w-3.5" />
-            )}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onConfigChange({ body: '' })}
-          >
-            清空
-          </Button>
+            searchQuery={bodySearchQuery}
+            activeMatchIndex={safeActiveMatchIndex}
+            className="h-[520px]"
+          />
         </div>
       </div>
     </div>
+  )
+}
+
+const mockLocalSearchMark = Decoration.mark({ class: 'cm-local-search-match' })
+const mockLocalSearchActiveMark = Decoration.mark({ class: 'cm-local-search-active' })
+
+function buildMockBodySearchHighlightExtension(
+  localQuery: string,
+  activeLocalIndex: number
+): Extension {
+  if (!localQuery.trim()) return []
+
+  const buildDecorations = (view: EditorView): DecorationSet => {
+    const docText = view.state.doc.toString()
+    const matches = findSearchMatches(docText, buildSearchRegex(localQuery, false))
+    const builder = new RangeSetBuilder<Decoration>()
+    const safeIdx = matches.length > 0 ? activeLocalIndex % matches.length : 0
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i]
+      if (m.end > m.start) {
+        builder.add(m.start, m.end, i === safeIdx ? mockLocalSearchActiveMark : mockLocalSearchMark)
+      }
+    }
+    return builder.finish()
+  }
+
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet
+      constructor(view: EditorView) {
+        this.decorations = buildDecorations(view)
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged) {
+          this.decorations = buildDecorations(update.view)
+        }
+      }
+    },
+    { decorations: (v) => v.decorations }
   )
 }
 
@@ -703,6 +814,8 @@ interface JsonBodyEditorProps {
   value: string
   onChange: (event: { target: { value: string } }) => void
   onCreateEditor?: (view: EditorView) => void
+  searchQuery?: string
+  activeMatchIndex?: number
   className?: string
 }
 
@@ -710,20 +823,21 @@ function JsonBodyEditor({
   value,
   onChange,
   onCreateEditor,
+  searchQuery = '',
+  activeMatchIndex = 0,
   className
 }: JsonBodyEditorProps): React.JSX.Element {
   const theme = useThemeStore((s) => s.theme)
-  const extensions = React.useMemo(() => [
+  const extensions = useMemo<Extension[]>(() => [
     json(),
     linter(preciseJsonLinter()),
-    jsonEditorOverflowTheme
-  ], [])
+    jsonEditorOverflowTheme,
+    EditorView.lineWrapping,
+    buildMockBodySearchHighlightExtension(searchQuery, activeMatchIndex)
+  ], [searchQuery, activeMatchIndex])
 
   return (
-    <div
-      className={`min-w-0 overflow-hidden rounded-md border bg-muted ${className || ''}`}
-      style={{ width: '98%', maxWidth: '98%' }}
-    >
+    <div className={`min-w-0 w-full overflow-hidden ${className || ''}`}>
       <CodeMirror
         value={value}
         height="100%"
@@ -736,13 +850,14 @@ function JsonBodyEditor({
           highlightActiveLine: true,
           bracketMatching: true,
           closeBrackets: true,
-          autocompletion: true
+          autocompletion: true,
+          searchKeymap: false
         }}
         extensions={extensions}
         onChange={(nextValue) => onChange({ target: { value: nextValue } })}
         onCreateEditor={onCreateEditor}
         placeholder='{"code": 200, "message": "Mock Response", "data": {}}'
-        className="h-full w-full max-w-full min-w-0 text-xs"
+        className="h-full w-full max-w-full min-w-0 text-xs font-mono"
       />
     </div>
   )
@@ -753,7 +868,9 @@ const jsonEditorOverflowTheme = EditorView.theme({
     width: '100%',
     maxWidth: '100%',
     minWidth: '0',
-    overflow: 'hidden'
+    overflow: 'hidden',
+    fontSize: '12px',
+    fontFamily: MONO_FONT_FAMILY
   },
   '.cm-editor': {
     width: '100%',
@@ -762,15 +879,34 @@ const jsonEditorOverflowTheme = EditorView.theme({
   },
   '& .cm-scroller': {
     maxWidth: '100%',
-    overflowX: 'auto',
-    overflowY: 'auto'
+    overflowX: 'hidden',
+    overflowY: 'auto',
+    fontFamily: MONO_FONT_FAMILY,
+    lineHeight: '1.5'
   },
   '& .cm-content': {
-    width: 'fit-content',
-    minWidth: '100%'
+    width: '100%',
+    minWidth: '0',
+    fontFamily: MONO_FONT_FAMILY
+  },
+  '& .cm-gutters': {
+    fontFamily: MONO_FONT_FAMILY
   },
   '& .cm-line': {
-    whiteSpace: 'pre'
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    overflowWrap: 'anywhere'
+  },
+  '.cm-local-search-match': {
+    backgroundColor: 'rgba(168, 85, 247, 0.28)',
+    borderRadius: '2px'
+  },
+  '.cm-local-search-active': {
+    backgroundColor: '#9333ea',
+    color: '#ffffff',
+    fontWeight: '600',
+    borderRadius: '2px',
+    boxShadow: '0 0 0 1px #c084fc'
   }
 })
 

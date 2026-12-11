@@ -475,7 +475,7 @@ function buildDualHighlightChunks(
 /**
  * Body 区内独立搜索框（与全局搜索完全解耦，天蓝色高亮）
  */
-function BodySearchBar({
+export function BodySearchBar({
   value,
   onChange,
   matchCount,
@@ -1220,7 +1220,7 @@ export function NetworkRequestDetail({
 
   const [urlExpanded, setUrlExpanded] = useState<boolean>(loadUrlExpanded)
   const [isUrlOverflow, setIsUrlOverflow] = useState(false)
-  const urlTextRef = useRef<HTMLSpanElement | null>(null)
+  const [urlTextEl, setUrlTextEl] = useState<HTMLSpanElement | null>(null)
 
   useEffect(() => {
     const onSync = (e: Event): void => {
@@ -1236,7 +1236,7 @@ export function NetworkRequestDetail({
     : ''
 
   useLayoutEffect(() => {
-    const el = urlTextRef.current
+    const el = urlTextEl
     if (!el || !fullURL) {
       setIsUrlOverflow(false)
       return
@@ -1257,7 +1257,7 @@ export function NetworkRequestDetail({
       cancelAnimationFrame(rafId)
       observer.disconnect()
     }
-  }, [fullURL, urlExpanded])
+  }, [urlTextEl, fullURL, urlExpanded])
 
   const handleToggleUrlExpanded = (): void => {
     const next = !urlExpanded
@@ -1445,7 +1445,7 @@ export function NetworkRequestDetail({
                   </Button>
                 </div>
                 <span
-                  ref={urlTextRef}
+                  ref={setUrlTextEl}
                   className={cn(
                     'block font-mono text-xs text-foreground/90 flex-1 min-w-0 leading-5',
                     urlExpanded
