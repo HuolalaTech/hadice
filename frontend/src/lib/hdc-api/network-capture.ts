@@ -603,9 +603,15 @@ export const networkCaptureAPI = {
   },
 
   // ========== ArkHook 抓包相关方法 ==========
-  StartArkHookCapture: async (deviceId: string, pid: number, bundleName: string, processName: string): Promise<void> => {
+  StartArkHookCapture: async (
+    deviceId: string,
+    pid: number,
+    bundleName: string,
+    processName: string,
+    waitForLaunch = false
+  ): Promise<void> => {
     try {
-      await App.StartArkHookCapture(deviceId, pid, bundleName, processName)
+      await App.StartArkHookCapture(deviceId, pid, bundleName, processName, waitForLaunch)
     } catch (error) {
       console.error('[HDC API] StartArkHookCapture failed:', error)
       throw error

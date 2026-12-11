@@ -10,6 +10,7 @@ wails_windows_*.syso
 .codegraph/
 .cache
 .gocache
+.scratch
 
 # macOS junk
 .DS_Store

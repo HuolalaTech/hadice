@@ -6,11 +6,19 @@ import {
   Square,
   Loader2,
   Download,
-  Wand2
+  Wand2,
+  ChevronDown
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDeviceStore } from '@/store/deviceStore'
 import { captureEvent } from '@/lib/posthog'
 import { useNetworkCaptureStore, useDeviceCaptureState } from '@/store/networkCaptureStore'
@@ -148,6 +156,7 @@ export function NetworkCapturePage(): React.JSX.Element {
     state: 'idle',
     isCapturing: false
   })
+  const [arkHookWaitForLaunch, setArkHookWaitForLaunch] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [singleExportRequest, setSingleExportRequest] = useState<NetworkRequest | null>(null)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
@@ -670,7 +679,8 @@ export function NetworkCapturePage(): React.JSX.Element {
         selectedDevice.connectKey,
         selectedHiProfilerApp.processName
       )
-      if (!processStatus.alive || processStatus.pid <= 0) {
+      const isAlive = processStatus.alive && processStatus.pid > 0
+      if (!isAlive && !arkHookWaitForLaunch) {
         setSelectedHiProfilerApp((current) => current ? { ...current, pid: 0 } : current)
         toast.warning('目标进程已退出，请先重新启动应用')
         return
@@ -678,18 +688,22 @@ export function NetworkCapturePage(): React.JSX.Element {
 
       const targetApp = {
         ...selectedHiProfilerApp,
-        pid: processStatus.pid
+        pid: isAlive ? processStatus.pid : 0
       }
       setSelectedHiProfilerApp(targetApp)
       setArkHookStatus({
-        state: 'starting',
+        state: isAlive ? 'starting' : 'waiting',
         isCapturing: false,
         deviceId: selectedDevice.connectKey,
         pid: targetApp.pid,
         bundleName: targetApp.bundleName,
-        processName: targetApp.processName
+        processName: targetApp.processName,
+        reason: isAlive ? '' : 'waitingForLaunch'
       })
-      toast.loading('正在注入 ArkHook 抓包...', { id: 'start-arkhook' })
+      toast.loading(
+        isAlive ? '正在注入 ArkHook 抓包...' : '正在开启启动等待 Hook...',
+        { id: 'start-arkhook' }
+      )
       startCaptureListeners(selectedDevice.connectKey, false)
       // 先缓存 Mock 配置到后端，Hook 连上 TCP 发出 hook_ready 时自动下发
       await networkCaptureAPI.PushArkHookMockConfig(
@@ -702,19 +716,33 @@ export function NetworkCapturePage(): React.JSX.Element {
         selectedDevice.connectKey,
         targetApp.pid,
         targetApp.bundleName,
-        targetApp.processName
+        targetApp.processName,
+        arkHookWaitForLaunch
       )
-      setArkHookStatus((current) => current.state === 'capturing'
-        ? current
-        : {
-            state: 'capturing',
-            isCapturing: true,
-            deviceId: selectedDevice.connectKey,
-            pid: targetApp.pid,
-            bundleName: targetApp.bundleName,
-            processName: targetApp.processName
-          })
-      toast.success('ArkHook 抓包已启动', { id: 'start-arkhook' })
+      if (isAlive) {
+        setArkHookStatus((current) => current.state === 'capturing'
+          ? current
+          : {
+              state: 'capturing',
+              isCapturing: true,
+              deviceId: selectedDevice.connectKey,
+              pid: targetApp.pid,
+              bundleName: targetApp.bundleName,
+              processName: targetApp.processName
+            })
+        toast.success('ArkHook 抓包已启动', { id: 'start-arkhook' })
+      } else {
+        setArkHookStatus({
+          state: 'waiting',
+          isCapturing: false,
+          deviceId: selectedDevice.connectKey,
+          pid: 0,
+          bundleName: targetApp.bundleName,
+          processName: targetApp.processName,
+          reason: 'waitingForLaunch'
+        })
+        toast.success('已开启启动等待 Hook，请启动目标应用', { id: 'start-arkhook' })
+      }
     } catch (error) {
       setArkHookStatus((current) => ({
         ...current,
@@ -724,7 +752,7 @@ export function NetworkCapturePage(): React.JSX.Element {
       }))
       toast.error(`ArkHook 启动失败: ${error instanceof Error ? error.message : '未知错误'}`, { id: 'start-arkhook' })
     }
-  }, [mockConfig, selectedDevice, selectedHiProfilerApp, startCaptureListeners])
+  }, [arkHookWaitForLaunch, mockConfig, selectedDevice, selectedHiProfilerApp, startCaptureListeners])
 
   const handleStopArkHookCapture = useCallback(async () => {
     if (!selectedDevice) return
@@ -1157,10 +1185,51 @@ export function NetworkCapturePage(): React.JSX.Element {
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>停止中</span>
                   </Button>
+                ) : captureMode === 'arkhook' ? (
+                  <div className="inline-flex items-center h-9 rounded-md overflow-hidden shadow-sm">
+                    <Button
+                      size="sm"
+                      onClick={handleStartArkHookCapture}
+                      className="gap-2 h-9 rounded-none rounded-l-md"
+                      disabled={!selectedHiProfilerApp || (!arkHookWaitForLaunch && selectedHiProfilerApp.pid <= 0)}
+                    >
+                      <Play className="h-4 w-4" />
+                      <span>开始抓包</span>
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          className="h-9 w-6 px-0 rounded-none rounded-r-md border-l border-primary-foreground/20 bg-primary/90 hover:bg-primary/80"
+                          aria-label="ArkHook 启动选项"
+                        >
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48">
+                        <TooltipProvider delayDuration={0}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <DropdownMenuCheckboxItem
+                                checked={arkHookWaitForLaunch}
+                                onCheckedChange={(checked) => setArkHookWaitForLaunch(checked === true)}
+                                onSelect={(e) => e.preventDefault()}
+                              >
+                                启动时等待Hook
+                              </DropdownMenuCheckboxItem>
+                            </TooltipTrigger>
+                            <TooltipContent side="left" className="max-w-xs text-xs leading-relaxed">
+                              在重新启动进程时会将其卡在 ArkTS 业务代码执行之前进行ArkHook代码注入, 这能抓住启动阶段的最早的网络请求.
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 ) : (
                   <Button
                     size="sm"
-                    onClick={captureMode === 'arkhook' ? handleStartArkHookCapture : handleStartHiProfilerCapture}
+                    onClick={handleStartHiProfilerCapture}
                     className="gap-2 h-9"
                     disabled={!selectedHiProfilerApp || selectedHiProfilerApp.pid <= 0}
                   >

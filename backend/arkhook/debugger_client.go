@@ -25,17 +25,27 @@ var uninstallABC []byte
 
 // InstallHook 向目标运行中进程注入 ArkHook 安装字节码。
 func InstallHook(deviceID, bundleName string, pid int) error {
-	return InjectABC(deviceID, bundleName, pid, installABC)
+	return InjectABCWithOptions(deviceID, bundleName, pid, installABC, false)
+}
+
+// InstallHookWaitingForDebugger 向处于 aa appdebug 等待调试状态的新启动进程注入 ArkHook 安装字节码。
+func InstallHookWaitingForDebugger(deviceID, bundleName string, pid int) error {
+	return InjectABCWithOptions(deviceID, bundleName, pid, installABC, true)
 }
 
 // UninstallHook 向目标运行中进程注入 ArkHook 卸载字节码，恢复原始方法。
 func UninstallHook(deviceID, bundleName string, pid int) error {
-	return InjectABC(deviceID, bundleName, pid, uninstallABC)
+	return InjectABCWithOptions(deviceID, bundleName, pid, uninstallABC, false)
 }
 
 // InjectABC 通过 ArkCompiler Debugger 通道向运行中 Debug 进程短暂注入并执行 .abc 字节码。
 // 无论执行成功与否，都会保证发送 Debugger.resume、清理端口转发并执行 aa detach。
 func InjectABC(deviceID, bundleName string, pid int, abcBytes []byte) error {
+	return InjectABCWithOptions(deviceID, bundleName, pid, abcBytes, false)
+}
+
+// InjectABCWithOptions 支持普通运行中注入（waitForDebugger=false）和启动等待调试注入（waitForDebugger=true）。
+func InjectABCWithOptions(deviceID, bundleName string, pid int, abcBytes []byte, waitForDebugger bool) error {
 	if deviceID == "" || bundleName == "" || pid <= 0 {
 		return fmt.Errorf("无效的注入参数: device=%s, bundle=%s, pid=%d", deviceID, bundleName, pid)
 	}
@@ -43,19 +53,21 @@ func InjectABC(deviceID, bundleName string, pid int, abcBytes []byte) error {
 		return fmt.Errorf("注入字节码为空")
 	}
 
-	// 1. 让目标进程进入 debug attach 状态
-	attachRes, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "attach", "-b", bundleName}, 8*time.Second)
-	if err != nil {
-		return fmt.Errorf("aa attach 失败: %w", err)
-	}
-	if !attachRes.Success && !strings.Contains(attachRes.Output, "successfully") {
-		return fmt.Errorf("aa attach 失败: %s %s", strings.TrimSpace(attachRes.Output), strings.TrimSpace(attachRes.Error))
-	}
-	defer func() {
-		if _, derr := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "detach", "-b", bundleName}, 5*time.Second); derr != nil {
-			log.Printf("[ArkHook] aa detach 失败: device=%s, bundle=%s, err=%v", deviceID, bundleName, derr)
+	// 1. 普通模式下让目标进程进入 debug attach 状态；waitForDebugger 模式下进程已由 aa appdebug 挂起等待调试器连接。
+	if !waitForDebugger {
+		attachRes, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "attach", "-b", bundleName}, 8*time.Second)
+		if err != nil {
+			return fmt.Errorf("aa attach 失败: %w", err)
 		}
-	}()
+		if !attachRes.Success && !strings.Contains(attachRes.Output, "successfully") {
+			return fmt.Errorf("aa attach 失败: %s %s", strings.TrimSpace(attachRes.Output), strings.TrimSpace(attachRes.Error))
+		}
+		defer func() {
+			if _, derr := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "detach", "-b", bundleName}, 5*time.Second); derr != nil {
+				log.Printf("[ArkHook] aa detach 失败: device=%s, bundle=%s, err=%v", deviceID, bundleName, derr)
+			}
+		}()
+	}
 
 	// 2. 建立临时 ark:<pid>@<pid>@Debugger 端口转发
 	localPort, err := getFreePort()
@@ -78,7 +90,13 @@ func InjectABC(deviceID, bundleName string, pid int, abcBytes []byte) error {
 	}()
 
 	// 3. 建立 RFC6455 WebSocket 连接（ArkCompiler 极简 WsServer 需要带重试等待就绪）
-	ws, err := dialArkWebSocketWithRetry(localPort, 6, 250*time.Millisecond)
+	wsAttempts := 6
+	wsInterval := 250 * time.Millisecond
+	if waitForDebugger {
+		wsAttempts = 16
+		wsInterval = 200 * time.Millisecond
+	}
+	ws, err := dialArkWebSocketWithRetry(localPort, wsAttempts, wsInterval)
 	if err != nil {
 		return fmt.Errorf("连接 ArkTS Debugger WebSocket 失败: %w", err)
 	}
@@ -93,6 +111,11 @@ func InjectABC(deviceID, bundleName string, pid int, abcBytes []byte) error {
 	}
 	if err := ws.SendJSON(map[string]interface{}{"id": 3, "method": "Debugger.pause"}); err != nil {
 		return fmt.Errorf("发送 Debugger.pause 失败: %w", err)
+	}
+	if waitForDebugger {
+		if err := ws.SendJSON(map[string]interface{}{"id": 4, "method": "Runtime.runIfWaitingForDebugger"}); err != nil {
+			return fmt.Errorf("发送 Runtime.runIfWaitingForDebugger 失败: %w", err)
+		}
 	}
 
 	// 5. 等待 Debugger.paused 事件获取 callFrameId

@@ -2355,7 +2355,7 @@ func (a *App) GetHiProfilerProcessStatus(deviceId string, processName string) (m
 // =============== ArkHook 抓包相关方法 ===============
 
 // StartArkHookCapture 启动 ArkHook 运行时注入抓包
-func (a *App) StartArkHookCapture(deviceId string, pid int, bundleName string, processName string) error {
+func (a *App) StartArkHookCapture(deviceId string, pid int, bundleName string, processName string, waitForLaunch bool) error {
 	emitEvent := func(eventName string, data interface{}) {
 		if a.app != nil {
 			a.app.Event.Emit(eventName, data)
@@ -2363,11 +2363,12 @@ func (a *App) StartArkHookCapture(deviceId string, pid int, bundleName string, p
 	}
 
 	return arkhook.StartCapture(arkhook.CaptureConfig{
-		DeviceID:    deviceId,
-		PID:         pid,
-		BundleName:  bundleName,
-		ProcessName: processName,
-		EmitEvent:   emitEvent,
+		DeviceID:      deviceId,
+		PID:           pid,
+		BundleName:    bundleName,
+		ProcessName:   processName,
+		WaitForLaunch: waitForLaunch,
+		EmitEvent:     emitEvent,
 	})
 }
 

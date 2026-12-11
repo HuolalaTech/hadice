@@ -2146,10 +2146,11 @@ export function StartAppByPlatform(connectKey, packageName, platform) {
  * @param {number} pid
  * @param {string} bundleName
  * @param {string} processName
+ * @param {boolean} waitForLaunch
  * @returns {$CancellablePromise<void>}
  */
-export function StartArkHookCapture(deviceId, pid, bundleName, processName) {
-    return $Call.ByID(2822095643, deviceId, pid, bundleName, processName);
+export function StartArkHookCapture(deviceId, pid, bundleName, processName, waitForLaunch) {
+    return $Call.ByID(2822095643, deviceId, pid, bundleName, processName, waitForLaunch);
 }
 
 /**
