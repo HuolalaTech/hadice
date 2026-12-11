@@ -134,27 +134,12 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 		}
 	}
 
+	if config.PID <= 0 {
+		return fmt.Errorf("目标进程未启动")
+	}
+
 	if cleanExisting {
 		StopAllCaptures(config.DeviceID)
-	}
-
-	if config.WaitForLaunch && cleanExisting {
-		if err := enableAppDebugWait(config.DeviceID, config.BundleName); err != nil {
-			emitCaptureState(config.EmitEvent, config.DeviceID, config.PID, config.BundleName, config.ProcessName, "error", err.Error(), 0)
-			return err
-		}
-		sessionsMutex.Lock()
-		appDebugWaitDevices[config.DeviceID] = config.BundleName
-		sessionsMutex.Unlock()
-	}
-
-	// 冷启动等待模式：进程尚未启动时，直接进入 waiting 状态等待新 PID 出现并注入
-	if config.PID <= 0 && config.WaitForLaunch {
-		emitCaptureState(config.EmitEvent, config.DeviceID, 0, config.BundleName, config.ProcessName, "waiting", "waitingForLaunch", 0)
-		startRestartWatcherFromConfig(config)
-		log.Printf("[ArkHook] 已进入启动等待 Hook 模式: device=%s, bundle=%s, process=%s",
-			config.DeviceID, config.BundleName, config.ProcessName)
-		return nil
 	}
 
 	key := sessionKey(config.DeviceID, config.PID)
@@ -234,6 +219,16 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 	}
 	captureSessions[key] = session
 	sessionsMutex.Unlock()
+
+	if config.WaitForLaunch && cleanExisting {
+		if err := enableAppDebugWait(config.DeviceID, config.BundleName); err != nil {
+			log.Printf("[ArkHook] 开启启动等待 Hook 失败: device=%s, bundle=%s, err=%v", config.DeviceID, config.BundleName, err)
+		} else {
+			sessionsMutex.Lock()
+			appDebugWaitDevices[config.DeviceID] = config.BundleName
+			sessionsMutex.Unlock()
+		}
+	}
 
 	go session.monitorProcess()
 	session.emitState("capturing", "")

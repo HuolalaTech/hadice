@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"time"
@@ -116,6 +117,70 @@ func BuildLoadAgentData(agentPath string, options string) []byte {
 	buf.Write(optionsBytes)
 
 	return buf.Bytes()
+}
+
+// ResumeJDWP 通过 JDWP 握手、发送 Version/Resume 并保持连接短暂活跃后 Dispose，
+// 确保 Android 的 Debug.waitForDebugger()（200ms 轮询 isDebuggerConnected）能可靠感知调试器接入并放行。
+func ResumeJDWP(jdwpPort int) error {
+	addr := fmt.Sprintf("127.0.0.1:%d", jdwpPort)
+	var lastErr error
+	for i := 0; i < 8; i++ {
+		if i > 0 {
+			time.Sleep(150 * time.Millisecond)
+		}
+		conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if err := Handshake(conn); err != nil {
+			conn.Close()
+			lastErr = err
+			continue
+		}
+		_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+		// 1. VirtualMachine.Version (1, 1) 激活 ART 调试会话
+		if err := SendCommand(conn, JDWPCommand{
+			ID:         1,
+			Flags:      0,
+			CommandSet: 1,
+			Command:    1,
+		}); err != nil {
+			conn.Close()
+			lastErr = err
+			continue
+		}
+		_, _ = ReadReply(conn)
+
+		// 2. VirtualMachine.Resume (1, 9) 恢复所有挂起线程
+		if err := SendCommand(conn, JDWPCommand{
+			ID:         2,
+			Flags:      0,
+			CommandSet: 1,
+			Command:    9,
+		}); err != nil {
+			conn.Close()
+			lastErr = err
+			continue
+		}
+		_, _ = ReadReply(conn)
+
+		// 3. 保持连接 500ms，确保 Debug.waitForDebugger() 的 200ms 轮询观察到 isDebuggerConnected()==true
+		time.Sleep(500 * time.Millisecond)
+
+		// 4. VirtualMachine.Dispose (1, 6) 优雅断开调试器
+		_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+		_ = SendCommand(conn, JDWPCommand{
+			ID:         3,
+			Flags:      0,
+			CommandSet: 1,
+			Command:    6,
+		})
+		_, _ = ReadReply(conn)
+		conn.Close()
+		return nil
+	}
+	return fmt.Errorf("JDWP resume failed on port %d: %w", jdwpPort, lastErr)
 }
 
 func ParseVersion(data []byte) (string, error) {

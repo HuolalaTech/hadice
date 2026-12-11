@@ -1,8 +1,16 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
-import { Smartphone, Play, Square, Download, Wand2 } from 'lucide-react'
+import { Smartphone, Play, Square, Download, Wand2, ChevronDown } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { captureEvent } from '@/lib/posthog'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useNetworkCaptureStore, useDeviceCaptureState } from '@/store/networkCaptureStore'
@@ -374,7 +382,11 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
     const unsubscribeRestarting = networkCaptureAPI.onAndroidProcessRestarting((data) => {
       if (data.deviceId !== deviceId) return
       toast.dismiss(waitingToastId)
-      toast.loading(`检测到进程重启：${data.oldPid} → ${data.newPid}，正在恢复抓包`, { id: restartToastId })
+      if (waitForLaunchRef.current) {
+        toast.loading('进程已启动, 正在进行启动时注入hook, 不要关闭Waiting For Debugger', { id: restartToastId })
+      } else {
+        toast.loading(`检测到进程重启：${data.oldPid} → ${data.newPid}，正在恢复抓包`, { id: restartToastId })
+      }
     })
     const unsubscribeRestarted = networkCaptureAPI.onAndroidProcessRestarted((data) => {
       if (data.deviceId !== deviceId) return
@@ -391,7 +403,10 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         lastCapturedAppRef.current = { ...lastCapturedAppRef.current, pid: data.newPid }
       }
       toast.dismiss(waitingToastId)
-      toast.success('进程已重启，抓包已自动恢复', { id: restartToastId })
+      toast.success(
+        waitForLaunchRef.current ? '抓包注入成功' : '进程已重启，抓包已自动恢复',
+        { id: restartToastId }
+      )
     })
     const unsubscribeRestartFailed = networkCaptureAPI.onAndroidProcessRestartFailed((data) => {
       if (data.deviceId !== deviceId) return
@@ -544,6 +559,23 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
     }
   }, [deviceId, mockConfig])
 
+  const [waitForLaunch, setWaitForLaunch] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('android-network-capture-wait-for-launch') === '1'
+    } catch {
+      return false
+    }
+  })
+  const waitForLaunchRef = useRef(waitForLaunch)
+  useEffect(() => {
+    waitForLaunchRef.current = waitForLaunch
+    try {
+      localStorage.setItem('android-network-capture-wait-for-launch', waitForLaunch ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+  }, [waitForLaunch])
+
   // 开始抓包（用快速 PID 查询替代慢速进程列表刷新，避免漏掉 App 启动初期的请求）
   const handleStartCapture = useCallback(async (app?: AndroidApp): Promise<void> => {
     if (!deviceId) {
@@ -554,7 +586,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
     // 确定目标应用：优先用传入的 app → 当前选中的 app → 上次抓包的应用
     const preferredApp = app || selectedApp || lastCapturedAppRef.current
     if (!preferredApp) {
-      toast.warning('请先选择要抓包的应用进程')
+      toast.warning('请先启动app然后选择进程后再开始抓包')
       return
     }
 
@@ -568,7 +600,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       preferredApp.processName || packageName
     )
     if (freshPid <= 0) {
-      toast.warning(`进程「${preferredApp.name || packageName}」未在运行，请重新选择`)
+      toast.warning(`进程「${preferredApp.name || packageName}」未启动`)
       return
     }
 
@@ -595,7 +627,13 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       })
 
       try {
-        await networkCaptureAPI.StartAndroidNetworkCapture(deviceId, targetApp.packageName, targetApp.pid, port)
+        await networkCaptureAPI.StartAndroidNetworkCapture(
+          deviceId,
+          targetApp.packageName,
+          targetApp.pid,
+          port,
+          waitForLaunch
+        )
         return restoringLoadedAgent
       } finally {
         unsubscribeRestore()
@@ -618,6 +656,9 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         toast.success('已恢复上次抓包连接', { id: restoreToastId })
       } else {
         toast.success(`开始抓包: ${targetApp.name || targetApp.processName || targetApp.packageName}`)
+      }
+      if (waitForLaunch) {
+        toast.info('启动时等待Hook将在下一次进程重启后生效')
       }
       captureEvent('android capture started', { package_name: targetApp.packageName })
       void pushAndroidMockConfigWithRetry(targetApp.packageName)
@@ -665,7 +706,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       }
       toast.error(`启动抓包失败: ${errMsg}`)
     }
-  }, [captureStatus.waitingForRestart, deviceId, pushAndroidMockConfigWithRetry, selectedApp, startCaptureListeners])
+  }, [captureStatus.waitingForRestart, deviceId, pushAndroidMockConfigWithRetry, selectedApp, startCaptureListeners, waitForLaunch])
 
   // 统一停止入口：精准停止后再按设备兜底清理，确保后台监控、监听器和端口转发全部释放。
   const handleStopCapture = useCallback(async (): Promise<void> => {
@@ -848,14 +889,61 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
                   <span>{captureStatus.waitingForRestart ? '停止等待' : '停止抓包'}</span>
                 </Button>
               ) : (
-                <Button
-                  size="sm"
-                  onClick={() => handleStartCapture()}
-                  className="gap-2 h-9"
-                >
-                  <Play className="h-4 w-4" />
-                  <span>开始抓包</span>
-                </Button>
+                <div className="inline-flex items-center h-9 rounded-md overflow-hidden shadow-sm">
+                  <Button
+                    size="sm"
+                    onClick={() => handleStartCapture()}
+                    className={
+                      !selectedApp
+                        ? 'gap-2 h-9 rounded-none rounded-l-md bg-muted text-muted-foreground hover:bg-muted/80'
+                        : 'gap-2 h-9 rounded-none rounded-l-md'
+                    }
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>开始抓包</span>
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="sm"
+                        disabled={!selectedApp}
+                        className={
+                          !selectedApp
+                            ? 'h-9 w-6 px-0 rounded-none rounded-r-md border-l border-border bg-muted text-muted-foreground'
+                            : 'h-9 w-6 px-0 rounded-none rounded-r-md border-l border-primary-foreground/20'
+                        }
+                        aria-label="安卓抓包启动选项"
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <TooltipProvider delayDuration={0}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <DropdownMenuItem
+                              className="gap-2 cursor-pointer"
+                              onSelect={(e) => {
+                                e.preventDefault()
+                                setWaitForLaunch((prev) => !prev)
+                              }}
+                            >
+                              <Checkbox
+                                checked={waitForLaunch}
+                                tabIndex={-1}
+                                className="pointer-events-none"
+                              />
+                              <span>启动时等待Hook</span>
+                            </DropdownMenuItem>
+                          </TooltipTrigger>
+                          <TooltipContent side="left" className="max-w-xs text-xs leading-relaxed">
+                            在重新启动进程时会将其卡在 Application.onCreate() 之前进行 Hook 代码注入, 这能抓住启动阶段最早的网络请求.
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               )}
 
               {/* Mock 配置 */}

@@ -10,38 +10,49 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"Hadice/backend/adb"
 )
 
 var (
-	androidCaptureServers = make(map[string]*AndroidCaptureServer)
-	androidServersMutex   sync.RWMutex
+	androidCaptureServers   = make(map[string]*AndroidCaptureServer)
+	androidDebugWaitDevices = make(map[string]string)
+	androidServersMutex     sync.RWMutex
 )
 
 type EventEmitFunc func(eventName string, data interface{})
 type MockConfigProviderFunc func() interface{}
 
 type CaptureConfig struct {
-	DeviceID    string
-	PackageName string
-	PID         int
-	LocalPort   int
-	AgentPath   string
-	EmitEvent   EventEmitFunc
-	MockConfig  MockConfigProviderFunc
+	DeviceID      string
+	PackageName   string
+	PID           int
+	LocalPort     int
+	AgentPath     string
+	WaitForLaunch bool
+	EmitEvent     EventEmitFunc
+	MockConfig    MockConfigProviderFunc
 }
 
 func StartAndroidCapture(config CaptureConfig) error {
 	start := time.Now()
 	sessionKey := fmt.Sprintf("%s:%s", config.DeviceID, config.PackageName)
-	_, processName := getPackageNameForPID(config.DeviceID, config.PID)
-	if processName == "" {
-		processName = config.PackageName
+	processName := config.PackageName
+	if config.PID > 0 {
+		if _, name := getPackageNameForPID(config.DeviceID, config.PID); name != "" {
+			processName = name
+		}
+	}
+
+	if config.PID <= 0 {
+		return fmt.Errorf("目标进程未启动")
 	}
 
 	server := &AndroidCaptureServer{
 		DeviceID: config.DeviceID, PackageName: config.PackageName, ProcessName: processName,
 		PID: config.PID, LocalPort: config.LocalPort, IsRunning: true,
-		Clients: make(map[string]*ClientSession), MockConfig: config.MockConfig,
+		WaitForLaunch: config.WaitForLaunch,
+		Clients:       make(map[string]*ClientSession), MockConfig: config.MockConfig,
 		CaptureRunID: fmt.Sprintf("%d", start.UnixNano()),
 		MonitorWake:  make(chan struct{}, 1), MonitorStop: make(chan struct{}),
 	}
@@ -56,11 +67,11 @@ func StartAndroidCapture(config CaptureConfig) error {
 	androidCaptureServers[sessionKey] = server
 	androidServersMutex.Unlock()
 
-	agentErr := startAndroidAgent(sessionKey, server, config)
+	agentErr := startAndroidAgent(sessionKey, server, config, false)
 	dartActive := false
-	if agentErr != nil {
+	if agentErr != nil && server.DartSession != nil {
 		log.Printf("[AndroidCapture] Agent start failed for PID %d: %v", config.PID, agentErr)
-		dartActive = dart.waitActive(server.MonitorStop)
+		dartActive = server.DartSession.waitActive(server.MonitorStop)
 	}
 
 	androidServersMutex.Lock()
@@ -72,16 +83,28 @@ func StartAndroidCapture(config CaptureConfig) error {
 		cleanupAndroidCaptureServerLocked(sessionKey, server, false)
 		return agentErr
 	}
+	if config.WaitForLaunch {
+		if err := enableAndroidDebugWait(config.DeviceID, config.PackageName); err != nil {
+			log.Printf("[AndroidCapture] Warning: enableAndroidDebugWait failed for %s: %v", config.PackageName, err)
+		} else {
+			androidDebugWaitDevices[config.DeviceID] = config.PackageName
+		}
+	}
 	server.WebViewSession = StartWebViewCDPSession(config, server.CaptureRunID)
 	go monitorAndroidCaptureProcess(sessionKey, server, config, agentErr != nil)
 	return nil
 }
 
-func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config CaptureConfig) (startErr error) {
+func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, resumeWaitingDebugger bool) (startErr error) {
 	overallStart := time.Now()
 	agentLoaded, err := IsAgentLoaded(config.DeviceID, config.PackageName, config.PID)
 	if err != nil {
-		return fmt.Errorf("failed to detect whether agent is loaded: %w", err)
+		if resumeWaitingDebugger {
+			log.Printf("[AndroidCapture] IsAgentLoaded failed for waiting PID %d (%v), assuming not loaded", config.PID, err)
+			agentLoaded = false
+		} else {
+			return fmt.Errorf("failed to detect whether agent is loaded: %w", err)
+		}
 	}
 
 	appAgentPath := ""
@@ -100,7 +123,7 @@ func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config C
 		// 仅首次注入时推送并复制 agent。已经加载的进程绝不能原地覆盖同一路径的 so。
 		stepStart := time.Now()
 		log.Printf("[AndroidCapture] Pushing latest agent to device...")
-		if err := agentMgr.PushAgent(config.DeviceID, config.PID); err != nil {
+		if err := agentMgr.PushAgentForPackage(config.DeviceID, config.PID, config.PackageName); err != nil {
 			return fmt.Errorf("failed to push agent: %w", err)
 		}
 
@@ -183,6 +206,7 @@ func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config C
 		log.Printf("[AndroidCapture] Setting up JDWP forward: tcp:%d -> jdwp:%d", jdwpPort, config.PID)
 		if err := withActiveAndroidCapture(sessionKey, server, func() error {
 			jdwpReady = true
+			_ = RemovePortForward(config.DeviceID, jdwpPort)
 			return SetupJDWPForward(config.DeviceID, jdwpPort, config.PID)
 		}); err != nil {
 			return fmt.Errorf("failed to setup JDWP forward: %w", err)
@@ -207,14 +231,32 @@ func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config C
 	// 注意：agent 现在在后台线程异步连接，am attach-agent 不再阻塞等待连接完成
 	attachStepStart := time.Now()
 	attachErr := AttachAgentViaAM(config.DeviceID, config.PID, appAgentPath)
+	if attachErr != nil && resumeWaitingDebugger {
+		log.Printf("[AndroidCapture] am attach-agent failed while waiting for debugger (%v), resuming JDWP and retrying AM attach", attachErr)
+		if rerr := ResumeJDWP(jdwpPort); rerr != nil {
+			log.Printf("[AndroidCapture] Warning: ResumeJDWP before retry failed for PID %d: %v", config.PID, rerr)
+		} else {
+			resumeWaitingDebugger = false
+			time.Sleep(150 * time.Millisecond)
+			attachErr = AttachAgentViaAM(config.DeviceID, config.PID, appAgentPath)
+		}
+	}
 	if attachErr != nil {
 		log.Printf("[AndroidCapture] am attach-agent failed, trying JDWP: %v", attachErr)
-		attachErr = AttachAgentViaJDWP(config.DeviceID, config.PID, jdwpPort, appAgentPath)
-		if attachErr != nil {
-			return fmt.Errorf("failed to attach agent (both am and JDWP failed): %w", attachErr)
+		jdwpErr := AttachAgentViaJDWP(config.DeviceID, config.PID, jdwpPort, appAgentPath)
+		if jdwpErr != nil {
+			return fmt.Errorf("failed to attach agent (AM: %v, JDWP: %w)", attachErr, jdwpErr)
 		}
 	}
 	log.Printf("[AndroidCapture] step[attach agent] took %dms", time.Since(attachStepStart).Milliseconds())
+
+	if resumeWaitingDebugger {
+		if rerr := ResumeJDWP(jdwpPort); rerr != nil {
+			log.Printf("[AndroidCapture] Warning: ResumeJDWP failed for PID %d: %v", config.PID, rerr)
+		} else {
+			log.Printf("[AndroidCapture] Resumed waiting-for-debugger PID %d via JDWP", config.PID)
+		}
+	}
 
 	log.Printf("[AndroidCapture] Started capture for %s (PID: %d, Port: %d), total took %dms",
 		config.PackageName, config.PID, config.LocalPort, time.Since(overallStart).Milliseconds())
@@ -222,15 +264,20 @@ func startAndroidAgent(sessionKey string, server *AndroidCaptureServer, config C
 }
 
 func monitorAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, retryAgent bool) {
-	const (
-		normalPollInterval  = 1 * time.Second
-		waitingPollInterval = 500 * time.Millisecond
-	)
+	normalPollInterval := 1 * time.Second
+	waitingPollInterval := 500 * time.Millisecond
+	if config.WaitForLaunch {
+		waitingPollInterval = 200 * time.Millisecond
+	}
 
-	timer := time.NewTimer(normalPollInterval)
+	waitingForRestart := server.WaitingForRestart
+	initialInterval := normalPollInterval
+	if waitingForRestart {
+		initialInterval = waitingPollInterval
+	}
+	timer := time.NewTimer(initialInterval)
 	defer timer.Stop()
 
-	waitingForRestart := false
 	nextAgentRetry := time.Now().Add(5 * time.Second)
 	for {
 		select {
@@ -354,7 +401,7 @@ func restoreAndroidAgent(sessionKey string, server *AndroidCaptureServer, config
 		return reattachAndroidCaptureProcess(sessionKey, server, config, pid)
 	}
 	config.PID = pid
-	return startAndroidAgent(sessionKey, server, config)
+	return startAndroidAgent(sessionKey, server, config, config.WaitForLaunch)
 }
 
 func restartDartCapture(sessionKey string, server *AndroidCaptureServer, config CaptureConfig, pid int) (*dartCaptureSession, bool) {
@@ -431,13 +478,18 @@ func reattachAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServ
 
 	agentLoaded, err := IsAgentLoaded(server.DeviceID, server.PackageName, newPID)
 	if err != nil {
-		return fmt.Errorf("failed to detect agent in new PID %d: %w", newPID, err)
+		if config.WaitForLaunch {
+			log.Printf("[AndroidCapture] IsAgentLoaded failed for waiting new PID %d (%v), assuming not loaded", newPID, err)
+			agentLoaded = false
+		} else {
+			return fmt.Errorf("failed to detect agent in new PID %d: %w", newPID, err)
+		}
 	}
 
 	jdwpPort := server.LocalPort + 1
 	if !agentLoaded {
 		agentMgr := NewAgentManager(config.AgentPath)
-		if err := agentMgr.PushAgent(server.DeviceID, newPID); err != nil {
+		if err := agentMgr.PushAgentForPackage(server.DeviceID, newPID, server.PackageName); err != nil {
 			return fmt.Errorf("failed to push agent for new PID %d: %w", newPID, err)
 		}
 
@@ -459,6 +511,14 @@ func reattachAndroidCaptureProcess(sessionKey string, server *AndroidCaptureServ
 			log.Printf("[AndroidCapture] am attach-agent failed for new PID %d, trying JDWP: %v", newPID, attachErr)
 			if err := AttachAgentViaJDWP(server.DeviceID, newPID, jdwpPort, appAgentPath); err != nil {
 				return fmt.Errorf("failed to attach agent to new PID %d (AM: %v, JDWP: %w)", newPID, attachErr, err)
+			}
+		}
+
+		if config.WaitForLaunch {
+			if rerr := ResumeJDWP(jdwpPort); rerr != nil {
+				log.Printf("[AndroidCapture] Warning: ResumeJDWP failed for new PID %d: %v", newPID, rerr)
+			} else {
+				log.Printf("[AndroidCapture] Resumed waiting-for-debugger new PID %d via JDWP", newPID)
 			}
 		}
 	}
@@ -1049,5 +1109,39 @@ func cleanupAndroidCaptureServerLocked(sessionKey string, server *AndroidCapture
 		}
 	}
 
+	if server.WaitForLaunch {
+		if _, exists := androidDebugWaitDevices[server.DeviceID]; exists {
+			delete(androidDebugWaitDevices, server.DeviceID)
+			deviceID := server.DeviceID
+			go clearAndroidDebugWait(deviceID)
+		}
+	}
+
 	delete(androidCaptureServers, sessionKey)
+}
+
+func enableAndroidDebugWait(deviceID, packageName string) error {
+	if deviceID == "" || packageName == "" {
+		return fmt.Errorf("开启启动等待 Hook 需要有效的 deviceID 和 packageName")
+	}
+	res, err := adb.ExecuteAdbWithTimeout([]string{"-s", deviceID, "shell", "am", "set-debug-app", "-w", "--persistent", packageName}, 8*time.Second)
+	if err != nil {
+		return fmt.Errorf("设置 am set-debug-app 失败: %w", err)
+	}
+	if !res.Success {
+		return fmt.Errorf("设置 am set-debug-app 失败: %s %s", strings.TrimSpace(res.Output), strings.TrimSpace(res.Error))
+	}
+	log.Printf("[AndroidCapture] Enabled wait-for-debugger (am set-debug-app -w --persistent %s) on %s", packageName, deviceID)
+	return nil
+}
+
+func clearAndroidDebugWait(deviceID string) {
+	if deviceID == "" {
+		return
+	}
+	if _, err := adb.ExecuteAdbWithTimeout([]string{"-s", deviceID, "shell", "am", "clear-debug-app"}, 5*time.Second); err != nil {
+		log.Printf("[AndroidCapture] Failed to clear debug app on %s: %v", deviceID, err)
+	} else {
+		log.Printf("[AndroidCapture] Cleared wait-for-debugger (am clear-debug-app) on %s", deviceID)
+	}
 }

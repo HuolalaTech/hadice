@@ -2109,10 +2109,11 @@ export function SetWebPeekToolbarCollapsed(collapsed) {
  * @param {string} packageName
  * @param {number} pid
  * @param {number} localPort
+ * @param {boolean} waitForLaunch
  * @returns {$CancellablePromise<void>}
  */
-export function StartAndroidNetworkCapture(deviceId, packageName, pid, localPort) {
-    return $Call.ByID(3744098227, deviceId, packageName, pid, localPort);
+export function StartAndroidNetworkCapture(deviceId, packageName, pid, localPort, waitForLaunch) {
+    return $Call.ByID(3744098227, deviceId, packageName, pid, localPort, waitForLaunch);
 }
 
 /**

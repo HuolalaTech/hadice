@@ -72,6 +72,7 @@ type AndroidCaptureServer struct {
 	Server            net.Listener
 	IsRunning         bool
 	WaitingForRestart bool
+	WaitForLaunch     bool
 	Clients           map[string]*ClientSession
 	MockConfig        MockConfigProviderFunc
 	WebViewSession    *WebViewCDPSession

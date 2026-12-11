@@ -157,7 +157,23 @@ export function NetworkCapturePage(): React.JSX.Element {
     state: 'idle',
     isCapturing: false
   })
-  const [arkHookWaitForLaunch, setArkHookWaitForLaunch] = useState(false)
+  const [arkHookWaitForLaunch, setArkHookWaitForLaunch] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('network-capture-arkhook-wait-for-launch') === '1'
+    } catch {
+      return false
+    }
+  })
+  const arkHookWaitForLaunchRef = useRef(arkHookWaitForLaunch)
+  const wasArkHookRestartingRef = useRef(false)
+  useEffect(() => {
+    arkHookWaitForLaunchRef.current = arkHookWaitForLaunch
+    try {
+      localStorage.setItem('network-capture-arkhook-wait-for-launch', arkHookWaitForLaunch ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+  }, [arkHookWaitForLaunch])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [singleExportRequest, setSingleExportRequest] = useState<NetworkRequest | null>(null)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
@@ -402,8 +418,24 @@ export function NetworkCapturePage(): React.JSX.Element {
       if (status.state === 'waiting') {
         toast.loading('目标进程已退出，正在等待新 PID 自动恢复 ArkHook 抓包', { id: waitingToastId })
       } else if (status.state === 'restarting') {
-        toast.loading(`检测到新 PID ${status.pid}，正在自动重新注入 ArkHook`, { id: waitingToastId })
-      } else if (status.state === 'capturing' || status.state === 'idle') {
+        wasArkHookRestartingRef.current = true
+        if (arkHookWaitForLaunchRef.current) {
+          toast.loading('进程已启动, 正在进行启动时注入hook', { id: waitingToastId })
+        } else {
+          toast.loading(`检测到新 PID ${status.pid}，正在自动重新注入 ArkHook`, { id: waitingToastId })
+        }
+      } else if (status.state === 'capturing') {
+        if (wasArkHookRestartingRef.current) {
+          wasArkHookRestartingRef.current = false
+          toast.success(
+            arkHookWaitForLaunchRef.current ? '抓包注入成功' : '进程已重启，抓包已自动恢复',
+            { id: waitingToastId }
+          )
+        } else {
+          toast.dismiss(waitingToastId)
+        }
+      } else if (status.state === 'idle') {
+        wasArkHookRestartingRef.current = false
         toast.dismiss(waitingToastId)
       }
     })
@@ -671,7 +703,7 @@ export function NetworkCapturePage(): React.JSX.Element {
 
   const handleStartArkHookCapture = useCallback(async () => {
     if (!selectedDevice || !selectedHiProfilerApp) {
-      toast.error('请先选择一个进程')
+      toast.warning('请先启动app然后选择进程后再开始抓包')
       return
     }
 
@@ -681,30 +713,26 @@ export function NetworkCapturePage(): React.JSX.Element {
         selectedHiProfilerApp.processName
       )
       const isAlive = processStatus.alive && processStatus.pid > 0
-      if (!isAlive && !arkHookWaitForLaunch) {
+      if (!isAlive) {
         setSelectedHiProfilerApp((current) => current ? { ...current, pid: 0 } : current)
-        toast.warning('目标进程已退出，请先重新启动应用')
+        toast.warning('目标进程未启动')
         return
       }
 
       const targetApp = {
         ...selectedHiProfilerApp,
-        pid: isAlive ? processStatus.pid : 0
+        pid: processStatus.pid
       }
       setSelectedHiProfilerApp(targetApp)
       setArkHookStatus({
-        state: isAlive ? 'starting' : 'waiting',
+        state: 'starting',
         isCapturing: false,
         deviceId: selectedDevice.connectKey,
         pid: targetApp.pid,
         bundleName: targetApp.bundleName,
-        processName: targetApp.processName,
-        reason: isAlive ? '' : 'waitingForLaunch'
+        processName: targetApp.processName
       })
-      toast.loading(
-        isAlive ? '正在注入 ArkHook 抓包...' : '正在开启启动等待 Hook...',
-        { id: 'start-arkhook' }
-      )
+      toast.loading('正在注入 ArkHook 抓包...', { id: 'start-arkhook' })
       startCaptureListeners(selectedDevice.connectKey, false)
       // 先缓存 Mock 配置到后端，Hook 连上 TCP 发出 hook_ready 时自动下发
       await networkCaptureAPI.PushArkHookMockConfig(
@@ -720,29 +748,19 @@ export function NetworkCapturePage(): React.JSX.Element {
         targetApp.processName,
         arkHookWaitForLaunch
       )
-      if (isAlive) {
-        setArkHookStatus((current) => current.state === 'capturing'
-          ? current
-          : {
-              state: 'capturing',
-              isCapturing: true,
-              deviceId: selectedDevice.connectKey,
-              pid: targetApp.pid,
-              bundleName: targetApp.bundleName,
-              processName: targetApp.processName
-            })
-        toast.success('ArkHook 抓包已启动', { id: 'start-arkhook' })
-      } else {
-        setArkHookStatus({
-          state: 'waiting',
-          isCapturing: false,
-          deviceId: selectedDevice.connectKey,
-          pid: 0,
-          bundleName: targetApp.bundleName,
-          processName: targetApp.processName,
-          reason: 'waitingForLaunch'
-        })
-        toast.success('已开启启动等待 Hook，请启动目标应用', { id: 'start-arkhook' })
+      setArkHookStatus((current) => current.state === 'capturing'
+        ? current
+        : {
+            state: 'capturing',
+            isCapturing: true,
+            deviceId: selectedDevice.connectKey,
+            pid: targetApp.pid,
+            bundleName: targetApp.bundleName,
+            processName: targetApp.processName
+          })
+      toast.success('ArkHook 抓包已启动', { id: 'start-arkhook' })
+      if (arkHookWaitForLaunch) {
+        toast.info('启动时等待Hook将在下一次进程重启后生效')
       }
     } catch (error) {
       setArkHookStatus((current) => ({
@@ -1191,8 +1209,11 @@ export function NetworkCapturePage(): React.JSX.Element {
                     <Button
                       size="sm"
                       onClick={handleStartArkHookCapture}
-                      className="gap-2 h-9 rounded-none rounded-l-md"
-                      disabled={!selectedHiProfilerApp || (!arkHookWaitForLaunch && selectedHiProfilerApp.pid <= 0)}
+                      className={
+                        !selectedHiProfilerApp
+                          ? 'gap-2 h-9 rounded-none rounded-l-md bg-muted text-muted-foreground hover:bg-muted/80'
+                          : 'gap-2 h-9 rounded-none rounded-l-md'
+                      }
                     >
                       <Play className="h-4 w-4" />
                       <span>开始抓包</span>
@@ -1202,7 +1223,11 @@ export function NetworkCapturePage(): React.JSX.Element {
                         <Button
                           size="sm"
                           disabled={!selectedHiProfilerApp}
-                          className="h-9 w-6 px-0 rounded-none rounded-r-md border-l border-primary-foreground/20"
+                          className={
+                            !selectedHiProfilerApp
+                              ? 'h-9 w-6 px-0 rounded-none rounded-r-md border-l border-border bg-muted text-muted-foreground'
+                              : 'h-9 w-6 px-0 rounded-none rounded-r-md border-l border-primary-foreground/20'
+                          }
                           aria-label="ArkHook 启动选项"
                         >
                           <ChevronDown className="h-3.5 w-3.5" />

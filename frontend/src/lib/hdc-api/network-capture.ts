@@ -328,9 +328,15 @@ export const networkCaptureAPI = {
     }
   },
 
-  StartAndroidNetworkCapture: async (deviceId: string, packageName: string, pid: number, localPort: number): Promise<void> => {
+  StartAndroidNetworkCapture: async (
+    deviceId: string,
+    packageName: string,
+    pid: number,
+    localPort: number,
+    waitForLaunch = false
+  ): Promise<void> => {
     try {
-      await App.StartAndroidNetworkCapture(deviceId, packageName, pid, localPort)
+      await App.StartAndroidNetworkCapture(deviceId, packageName, pid, localPort, waitForLaunch)
     } catch (error) {
       console.error('[HDC API] StartAndroidNetworkCapture failed:', error)
       throw new Error(getRuntimeErrorMessage(error))

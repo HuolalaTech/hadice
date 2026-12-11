@@ -2213,7 +2213,7 @@ func (a *App) GetAndroidDebuggableApps(deviceId string) ([]map[string]interface{
 }
 
 // StartAndroidNetworkCapture 启动 Android 网络抓包
-func (a *App) StartAndroidNetworkCapture(deviceId string, packageName string, pid int, localPort int) error {
+func (a *App) StartAndroidNetworkCapture(deviceId string, packageName string, pid int, localPort int, waitForLaunch bool) error {
 	// 本地 TCP 端口是全局资源。先清理由当前 Hadice 管理、但可能属于其他
 	// 平台或旧设备连接的同端口 server，避免只按 deviceId 清理后仍 bind 失败。
 	a.stopCaptureServersByPort(localPort)
@@ -2225,12 +2225,13 @@ func (a *App) StartAndroidNetworkCapture(deviceId string, packageName string, pi
 	}
 
 	return android.StartAndroidCapture(android.CaptureConfig{
-		DeviceID:    deviceId,
-		PackageName: packageName,
-		PID:         pid,
-		LocalPort:   localPort,
-		EmitEvent:   emitEvent,
-		MockConfig:  getCurrentMockConfigForAndroid,
+		DeviceID:      deviceId,
+		PackageName:   packageName,
+		PID:           pid,
+		LocalPort:     localPort,
+		WaitForLaunch: waitForLaunch,
+		EmitEvent:     emitEvent,
+		MockConfig:    getCurrentMockConfigForAndroid,
 	})
 }
 

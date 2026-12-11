@@ -167,9 +167,43 @@ func GetProcessAgentABI(deviceID string, pid int) (string, error) {
 	return "", fmt.Errorf("cannot determine ABI for PID %d", pid)
 }
 
+// GetProcessAgentABIWithPackage 在 GetProcessAgentABI 失败时（例如进程处于 Waiting For Debugger
+// 或 SELinux 限制读取 /proc/<pid>），通过已知 packageName 的 dumpsys package 与设备默认 ABI 兜底。
+func GetProcessAgentABIWithPackage(deviceID string, pid int, packageName string) (string, error) {
+	if abi, err := GetProcessAgentABI(deviceID, pid); err == nil {
+		return abi, nil
+	}
+	if packageName != "" {
+		if packageResult, packageErr := adb.ExecuteShellCommand(
+			deviceID, fmt.Sprintf("dumpsys package %s", packageName),
+		); packageErr == nil && packageResult != nil && packageResult.Success {
+			if strings.Contains(packageResult.Output, "primaryCpuAbi=armeabi-v7a") {
+				return "armeabi-v7a", nil
+			}
+			if strings.Contains(packageResult.Output, "primaryCpuAbi=arm64-v8a") {
+				return "arm64-v8a", nil
+			}
+		}
+	}
+	if propRes, propErr := adb.ExecuteShellCommand(deviceID, "getprop ro.product.cpu.abi"); propErr == nil && propRes != nil && propRes.Success {
+		abi := strings.TrimSpace(propRes.Output)
+		if strings.Contains(abi, "arm64") {
+			return "arm64-v8a", nil
+		}
+		if strings.Contains(abi, "armeabi") {
+			return "armeabi-v7a", nil
+		}
+	}
+	return "", fmt.Errorf("cannot determine ABI for PID %d", pid)
+}
+
 func (m *AgentManager) PushAgent(deviceID string, pid int) error {
+	return m.PushAgentForPackage(deviceID, pid, "")
+}
+
+func (m *AgentManager) PushAgentForPackage(deviceID string, pid int, packageName string) error {
 	if m.agentLocalPath == "" {
-		abi, err := GetProcessAgentABI(deviceID, pid)
+		abi, err := GetProcessAgentABIWithPackage(deviceID, pid, packageName)
 		if err != nil {
 			return fmt.Errorf("failed to determine target process ABI: %w", err)
 		}
