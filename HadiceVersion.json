@@ -1,6 +1,6 @@
 {
-  "version": "2.4.1",
-  "releaseDate": "2026-12-10",
+  "version": "2.4.2",
+  "releaseDate": "2026-12-11",
   "downloadUrl": "https://huolalatech.github.io/hadice/download.html",
-  "releaseNotes": "1. release 推送 HadiceVersion.json 前先 pull --rebase 避免并发提交冲突\n2. 切换 macos-latest runner 并升级 Node.js 至 24\n3. 避免 yes | sdkmanager 在 pipefail 下触发 SIGPIPE 失败\n4. 2.4.0版本; 调整抓包菜单UI\n"
+  "releaseNotes": "1. 鸿蒙 ArkHook 抓包与安卓抓包新增「启动时等待Hook」选项，开启后在进程重启时于业务代码执行前完成 Hook 注入，抓取启动阶段最早的网络请求\n2. Mock 配置面板Body 编辑区头部新增复制、格式化 JSON、全部折叠/展开与 Body 内搜索高亮\n3. 修复抓包详情Overview 中 URL 末尾展开按钮消失的问题\n"
 }
