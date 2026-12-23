@@ -7,11 +7,13 @@ import (
 	"strings"
 )
 
-// Item 一条 KV。Store 为来源文件名。
+// Item 一条 KV。Store 为来源文件名，Path 为沙箱内完整相对路径。
 type Item struct {
 	Store string `json:"store"`
+	Path  string `json:"path"`
 	Key   string `json:"key"`
 	Value string `json:"value"`
+	Kind  string `json:"kind"`
 }
 
 type xmlFrame struct {
@@ -74,7 +76,7 @@ func ParseKVXML(store string, data []byte) []Item {
 				val = text
 			}
 			if f.key != "" {
-				out = append(out, Item{Store: store, Key: f.key, Value: val})
+				out = append(out, Item{Store: store, Key: f.key, Value: val, Kind: f.name})
 				continue
 			}
 			if n := len(stack); n > 0 && stack[n-1].isSet {

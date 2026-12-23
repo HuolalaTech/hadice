@@ -28,8 +28,6 @@ export class ScrcpyPlayer {
   private activeConfigRecord: Uint8Array | null = null
   private configuringConfigRecord: Uint8Array | null = null
   private queuedConfigRecord: Uint8Array | null = null
-  private pendingRenderFrame: VideoFrame | null = null
-  private rafId: number | null = null
   private lastIdrRequestAt: number = 0
 
   constructor(
@@ -71,7 +69,6 @@ export class ScrcpyPlayer {
     this.pendingFrames = []
     this.configured = false
     this.isConfiguring = false
-    this.clearPendingRenderFrame()
 
     this.createDecoder()
   }
@@ -89,7 +86,8 @@ export class ScrcpyPlayer {
     try {
       this.decoder = new VideoDecoder({
         output: (frame) => {
-          this.scheduleRender(frame)
+          // ponytail: 本机 WKWebView 里 rAF 可能不回调，解码帧画不上去只剩空白画布；直接 draw，上限是 3 路同时投屏时每帧都画
+          this.renderFrame(frame)
         },
         error: (e) => {
           console.error('[ScrcpyPlayer] VideoDecoder error, recovering:', e)
@@ -118,7 +116,6 @@ export class ScrcpyPlayer {
     this.configured = false
     this.waitingForKeyframe = true
     this.pendingFrames = []
-    this.clearPendingRenderFrame()
 
     const savedConfig = this.activeConfigRecord
     this.activeConfigRecord = null
@@ -128,47 +125,6 @@ export class ScrcpyPlayer {
       void this.configureDecoder(savedConfig)
     }
     this.requestIDR()
-  }
-
-  private clearPendingRenderFrame(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId)
-      this.rafId = null
-    }
-    if (this.pendingRenderFrame) {
-      try {
-        this.pendingRenderFrame.close()
-      } catch {
-        /* ignore */
-      }
-      this.pendingRenderFrame = null
-    }
-  }
-
-  private scheduleRender(frame: VideoFrame): void {
-    if (this.destroyed) {
-      frame.close()
-      return
-    }
-    // 同一刷新周期内到达多帧时直接丢弃旧的 VideoFrame，始终呈现最新一帧以最小化渲染延迟
-    if (this.pendingRenderFrame) {
-      try {
-        this.pendingRenderFrame.close()
-      } catch {
-        /* ignore */
-      }
-    }
-    this.pendingRenderFrame = frame
-    if (this.rafId === null) {
-      this.rafId = requestAnimationFrame(() => {
-        this.rafId = null
-        const latest = this.pendingRenderFrame
-        this.pendingRenderFrame = null
-        if (latest) {
-          this.renderFrame(latest)
-        }
-      })
-    }
   }
 
   private renderFrame(frame: VideoFrame): void {
@@ -431,7 +387,6 @@ export class ScrcpyPlayer {
   destroy(): void {
     this.destroyed = true
     this.pendingFrames = []
-    this.clearPendingRenderFrame()
     if (this.decoder) {
       try {
         this.decoder.close()

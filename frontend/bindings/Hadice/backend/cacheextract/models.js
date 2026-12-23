@@ -52,7 +52,7 @@ export class App {
 }
 
 /**
- * Item 一条 KV。Store 为来源文件名。
+ * Item 一条 KV。Store 为来源文件名，Path 为沙箱内完整相对路径。
  */
 export class Item {
     /**
@@ -66,6 +66,13 @@ export class Item {
              * @type {string}
              */
             this["store"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
         }
         if (!("key" in $$source)) {
             /**
@@ -81,6 +88,13 @@ export class Item {
              */
             this["value"] = "";
         }
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -93,6 +107,44 @@ export class Item {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Item(/** @type {Partial<Item>} */($$parsedSource));
+    }
+}
+
+/**
+ * KeyRef 定位一条待删 KV。
+ */
+export class KeyRef {
+    /**
+     * Creates a new KeyRef instance.
+     * @param {Partial<KeyRef>} [$$source = {}] - The source object to create the KeyRef.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("key" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new KeyRef instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {KeyRef}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new KeyRef(/** @type {Partial<KeyRef>} */($$parsedSource));
     }
 }
 

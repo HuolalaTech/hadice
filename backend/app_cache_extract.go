@@ -11,3 +11,13 @@ func (a *App) ListCacheExtractApps(deviceId string, platform string) ([]cacheext
 func (a *App) ExtractDeviceCache(deviceId string, platform string, packageName string) (*cacheextract.Result, error) {
 	return cacheextract.Extract(deviceId, platform, packageName)
 }
+
+// UpdateDeviceCacheKey 改一条 XML KV。写回前会停止目标应用。
+func (a *App) UpdateDeviceCacheKey(deviceId string, platform string, packageName string, filePath string, key string, value string) error {
+	return cacheextract.UpdateKey(deviceId, platform, packageName, filePath, key, value)
+}
+
+// DeleteDeviceCacheKeys 删除一条或多条 XML KV。写回前会停止目标应用。
+func (a *App) DeleteDeviceCacheKeys(deviceId string, platform string, packageName string, targets []cacheextract.KeyRef) error {
+	return cacheextract.DeleteKeys(deviceId, platform, packageName, targets)
+}

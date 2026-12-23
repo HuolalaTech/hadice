@@ -132,8 +132,12 @@ func extractAndroid(deviceID, pkg string) (*Result, error) {
 	if len(names) == 0 {
 		return &Result{Items: []Item{}, Files: []string{}, Warning: "未找到 shared_prefs 文件"}, nil
 	}
-	return collectFiles(names, func(name string) (string, error) {
-		r, e := adb.ExecuteAdbWithTimeout([]string{"-s", deviceID, "shell", "run-as", pkg, "cat", "shared_prefs/" + name}, 10*time.Second)
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
+		paths = append(paths, "shared_prefs/"+name)
+	}
+	return collectFiles(paths, func(p string) (string, error) {
+		r, e := adb.ExecuteAdbWithTimeout([]string{"-s", deviceID, "shell", "run-as", pkg, "cat", p}, 10*time.Second)
 		if e != nil {
 			return "", e
 		}
@@ -262,6 +266,9 @@ func collectFiles(paths []string, read func(string) (string, error)) (*Result, e
 		items := ParseKVXML(base, []byte(body))
 		if len(items) == 0 {
 			continue
+		}
+		for i := range items {
+			items[i].Path = p
 		}
 		res.Files = append(res.Files, p)
 		res.Items = append(res.Items, items...)
