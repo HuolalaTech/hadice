@@ -1,6 +1,6 @@
 {
-  "version": "2.4.3",
+  "version": "2.4.4",
   "releaseDate": "2026-12-23",
   "downloadUrl": "https://huolalatech.github.io/hadice/download.html",
-  "releaseNotes": "1. 新增「缓存提取」：读取 Debug 应用沙箱中的 Preferences / SharedPreferences，按文件、Key、Value 展示；支持搜索、复制、JSON 格式化，以及按设备保存的搜索历史与 Key 收藏\n2. 网络请求、WebView 网页搜索框按设备记住搜索历史，可点选回填，支持单条删除\n3. 文件传输、投屏截屏左右面板可折叠，中间拖动条可调宽度\n4. 应用版本号：2.4.2 → 2.4.3\n"
+  "releaseNotes": "1. 新增多机演示：同一面板最多 3 台设备混投（鸿蒙/安卓），每台可独立点击操作，并带返回/Home/音量/电源/旋转按钮\n2. 多机演示支持收起/展开设备勾选栏，默认高清画质，标题栏可刷新设备\n3. 缓存提取支持编辑 Value、单条删除和批量删除；写回前停止应用，确认后可重新启动\n4. 缓存提取搜索支持多个筛选标签，命中任一即显示\n5. 应用版本号：2.4.3 → 2.4.4\n"
 }
