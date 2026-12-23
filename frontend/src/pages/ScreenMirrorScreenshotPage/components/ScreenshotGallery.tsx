@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useCallback, useMemo } from 'react'
-import { Image } from 'lucide-react'
+import { Image, PanelRightClose } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import type { ScreenshotInfo, ScreenshotHistoryItem } from '@/types/hdc'
 import { ScreenshotCard } from './ScreenshotCard'
@@ -13,6 +14,7 @@ interface ScreenshotGalleryProps {
   onOpen: (filePath: string) => void
   onCopy: (filePath: string) => void
   onDelete: (item: ScreenshotHistoryItem) => Promise<boolean>
+  onCollapsePanel?: () => void
 }
 
 /**
@@ -26,7 +28,8 @@ export function ScreenshotGallery({
   onView,
   onOpen,
   onCopy,
-  onDelete
+  onDelete,
+  onCollapsePanel
 }: ScreenshotGalleryProps): React.JSX.Element {
   const galleryContainerRef = useRef<HTMLDivElement>(null)
   const [containerHeight, setContainerHeight] = React.useState<number>(0)
@@ -100,7 +103,22 @@ export function ScreenshotGallery({
   )
 
   return (
-    <Card className="flex-1 min-h-0 flex flex-col overflow-hidden">
+    <Card className="h-full flex-1 min-h-0 flex flex-col overflow-hidden">
+      {onCollapsePanel ? (
+        <div className="flex h-8 shrink-0 items-center justify-end px-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            title="折叠截图画廊"
+            aria-label="折叠截图画廊"
+            onClick={onCollapsePanel}
+          >
+            <PanelRightClose className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ) : null}
       <CardContent className="flex-1 p-4 overflow-hidden flex flex-col">
         {allScreenshots.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">

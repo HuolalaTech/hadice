@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowUp, Home, RefreshCw, File, Folder, ExternalLink, Trash2 } from 'lucide-react'
+import { ArrowUp, Home, RefreshCw, File, Folder, ExternalLink, Trash2, PanelLeftClose, PanelRightClose } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -34,7 +34,9 @@ export function FileBrowserPane({
   onPathHistorySelect,
   onRemovePathHistory,
   isDevice = false,
-  onDeleteFile
+  onDeleteFile,
+  onCollapsePanel,
+  collapseSide = 'left'
 }: {
   title: string
   icon: React.ElementType
@@ -59,16 +61,37 @@ export function FileBrowserPane({
   onRemovePathHistory: (path: string) => void
   isDevice?: boolean
   onDeleteFile?: (file: FileItem) => void
+  onCollapsePanel?: () => void
+  collapseSide?: 'left' | 'right'
 }): React.JSX.Element {
   return (
-    <Card className="flex-1 flex flex-col min-w-0">
+    <Card className="h-full flex-1 flex flex-col min-w-0 overflow-hidden">
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <Icon className="h-4 w-4" />
             {title}
           </CardTitle>
-          {actionButton}
+          <div className="flex items-center gap-1">
+            {actionButton}
+            {onCollapsePanel ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                title={collapseSide === 'right' ? '折叠本地文件' : '折叠设备文件'}
+                aria-label={collapseSide === 'right' ? '折叠本地文件' : '折叠设备文件'}
+                onClick={onCollapsePanel}
+              >
+                {collapseSide === 'right' ? (
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                ) : (
+                  <PanelLeftClose className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="flex-1 flex flex-col min-h-0 p-4 pt-0">

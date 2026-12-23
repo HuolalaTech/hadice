@@ -35,6 +35,14 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { useThemeStore } from '@/store/themeStore'
 import { useNetworkFavoriteStore } from '@/store/networkFavoriteStore'
+import { useDeviceStore } from '@/store/deviceStore'
+import { SearchHistoryDropdown } from '@/components/SearchHistoryDropdown'
+import {
+  loadSearchHistory,
+  pushSearchHistory,
+  saveSearchHistory,
+  searchHistoryStorageKey,
+} from '@/lib/local-search-history'
 import type { NetworkRequest } from '@/types/hdc'
 
 // ======================================================================
@@ -101,6 +109,7 @@ const URL_EXTRACT_PATTERNS_KEY = 'network-capture-url-extract-regexes'
 const URL_EXTRACT_HISTORY_KEY = 'network-capture-url-extract-history'
 const URL_EXTRACT_HISTORY_MAX = 20
 const URL_EXTRACT_ACTIVE_MAX = 10
+const NETWORK_REQUEST_SEARCH_HISTORY_KEY = 'network-request-search-history'
 
 function normalizePatternList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
@@ -757,7 +766,14 @@ export function NetworkRequestTable({
   const urlExtractContainerRef = useRef<HTMLDivElement>(null)
   const urlExtractPopoverRef = useRef<HTMLDivElement>(null)
   const urlExtractDraftRef = useRef<HTMLInputElement>(null)
+  const searchBoxRef = useRef<HTMLDivElement>(null)
   const [urlExtractOpen, setUrlExtractOpen] = useState(false)
+  const deviceId = useDeviceStore((s) => s.selectedDevice?.connectKey || '')
+  const searchHistoryKey = deviceId
+    ? searchHistoryStorageKey(NETWORK_REQUEST_SEARCH_HISTORY_KEY, deviceId)
+    : ''
+  const [searchHistory, setSearchHistory] = useState(() => loadSearchHistory(searchHistoryKey))
+  const [showSearchHistory, setShowSearchHistory] = useState(false)
   const theme = useThemeStore((s) => s.theme)
   const favorites = useNetworkFavoriteStore(s => s.favorites)
   const favoritesFilterOn = useNetworkFavoriteStore(s => s.favoritesFilterOn)
@@ -835,6 +851,40 @@ export function NetworkRequestTable({
       return next
     })
   }, [])
+
+  useEffect(() => {
+    setSearchHistory(loadSearchHistory(searchHistoryKey))
+    setShowSearchHistory(false)
+  }, [searchHistoryKey])
+
+  const rememberSearch = (raw: string): void => {
+    const trimmed = raw.trim()
+    if (!trimmed || !searchHistoryKey) return
+    setSearchHistory((prev) => {
+      const next = pushSearchHistory(prev, trimmed)
+      saveSearchHistory(searchHistoryKey, next)
+      return next
+    })
+  }
+
+  const removeSearchHistoryItem = (item: string): void => {
+    setSearchHistory((prev) => {
+      const next = prev.filter((row) => row !== item)
+      saveSearchHistory(searchHistoryKey, next)
+      if (next.length === 0) setShowSearchHistory(false)
+      return next
+    })
+  }
+
+  useEffect(() => {
+    if (!showSearchHistory) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (searchBoxRef.current?.contains(event.target as Node)) return
+      setShowSearchHistory(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [showSearchHistory])
 
   useEffect(() => {
     if (!showUrlExtractHistory) return
@@ -1138,12 +1188,24 @@ export function NetworkRequestTable({
         <div className="sticky top-0 z-10 bg-background border-b border-border flex-shrink-0">
           {/* Row 1: 与右侧详情顶栏齐平（h-9 + bg-surface-subtle/70） */}
           <div className="flex items-center gap-1 px-2 h-9 border-b border-border/70 bg-surface-subtle/70">
-            <div className="relative flex-1 min-w-0">
+            <div ref={searchBoxRef} className="relative flex-1 min-w-0">
               <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchQueryChange(e.target.value)}
+                onFocus={() => {
+                  if (searchHistory.length > 0) setShowSearchHistory(true)
+                }}
+                onBlur={() => rememberSearch(searchQuery)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    rememberSearch(searchQuery)
+                    setShowSearchHistory(false)
+                  } else if (e.key === 'Escape') {
+                    setShowSearchHistory(false)
+                  }
+                }}
                 placeholder={isRegexMode ? '正则搜索 URL / Header / Body' : '搜索 URL / Header / Body（空格或逗号分隔）'}
                 style={
                   theme === 'dark'
@@ -1210,6 +1272,17 @@ export function NetworkRequestTable({
                   <Star className={cn('h-3 w-3', favoritesFilterOn && 'fill-current')} />
                 </button>
               </div>
+              {showSearchHistory && searchHistory.length > 0 ? (
+                <SearchHistoryDropdown
+                  items={searchHistory}
+                  onPick={(item) => {
+                    onSearchQueryChange(item)
+                    rememberSearch(item)
+                    setShowSearchHistory(false)
+                  }}
+                  onRemove={removeSearchHistoryItem}
+                />
+              ) : null}
             </div>
 
             {/* URL 正则提取 Popover */}

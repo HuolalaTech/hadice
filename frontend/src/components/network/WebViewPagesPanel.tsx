@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, ExternalLink, Globe, Loader2, Pause, Play, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { SearchHistoryDropdown } from '@/components/SearchHistoryDropdown'
+import {
+  loadSearchHistory,
+  pushSearchHistory,
+  saveSearchHistory,
+  searchHistoryStorageKey,
+} from '@/lib/local-search-history'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,6 +45,7 @@ interface WebViewPagesPanelProps {
 }
 
 const POLL_MS = 2000
+const WEBVIEW_PAGES_SEARCH_HISTORY_KEY = 'webview-pages-search-history'
 
 export function WebViewPagesPanel({
   deviceId,
@@ -47,6 +55,12 @@ export function WebViewPagesPanel({
 }: WebViewPagesPanelProps): React.JSX.Element {
   const [pages, setPages] = useState<WebViewPageRow[]>([])
   const [filter, setFilter] = useState('')
+  const searchBoxRef = useRef<HTMLDivElement>(null)
+  const searchHistoryKey = deviceId
+    ? searchHistoryStorageKey(WEBVIEW_PAGES_SEARCH_HISTORY_KEY, deviceId)
+    : ''
+  const [searchHistory, setSearchHistory] = useState(() => loadSearchHistory(searchHistoryKey))
+  const [showSearchHistory, setShowSearchHistory] = useState(false)
   /** 按网址 key 选中，避免 CDP id 轮询变化导致跳动 */
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -88,6 +102,40 @@ export function WebViewPagesPanel({
     setSelectedKey(cached[0] ? webViewPageKey(cached[0]) : null)
     setError('')
   }, [deviceId, packageName])
+
+  useEffect(() => {
+    setSearchHistory(loadSearchHistory(searchHistoryKey))
+    setShowSearchHistory(false)
+  }, [searchHistoryKey])
+
+  const rememberSearch = (raw: string): void => {
+    const trimmed = raw.trim()
+    if (!trimmed || !searchHistoryKey) return
+    setSearchHistory((prev) => {
+      const next = pushSearchHistory(prev, trimmed)
+      saveSearchHistory(searchHistoryKey, next)
+      return next
+    })
+  }
+
+  const removeSearchHistoryItem = (item: string): void => {
+    setSearchHistory((prev) => {
+      const next = prev.filter((row) => row !== item)
+      saveSearchHistory(searchHistoryKey, next)
+      if (next.length === 0) setShowSearchHistory(false)
+      return next
+    })
+  }
+
+  useEffect(() => {
+    if (!showSearchHistory) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (searchBoxRef.current?.contains(event.target as Node)) return
+      setShowSearchHistory(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [showSearchHistory])
 
   function persistAndSetPages(
     updater: (prev: WebViewPageRow[]) => WebViewPageRow[],
@@ -226,11 +274,23 @@ export function WebViewPagesPanel({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2.5 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div ref={searchBoxRef} className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
+            onFocus={() => {
+              if (searchHistory.length > 0) setShowSearchHistory(true)
+            }}
+            onBlur={() => rememberSearch(filter)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                rememberSearch(filter)
+                setShowSearchHistory(false)
+              } else if (event.key === 'Escape') {
+                setShowSearchHistory(false)
+              }
+            }}
             placeholder="搜索标题、URL 或类型（空格/逗号分隔取并集）..."
             className="h-8 pl-8 pr-7 text-xs"
           />
@@ -245,6 +305,17 @@ export function WebViewPagesPanel({
               <X className="h-3.5 w-3.5" />
             </button>
           )}
+          {showSearchHistory && searchHistory.length > 0 ? (
+            <SearchHistoryDropdown
+              items={searchHistory}
+              onPick={(item) => {
+                setFilter(item)
+                rememberSearch(item)
+                setShowSearchHistory(false)
+              }}
+              onRemove={removeSearchHistoryItem}
+            />
+          ) : null}
         </div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>保留</span>

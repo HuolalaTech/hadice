@@ -37,6 +37,7 @@ import {
   SystemLogsPage,
   NetworkCapturePage,
   TrackLogPage,
+  CacheExtractPage,
   AndroidNetworkCapturePage,
   HdcShellPage,
   AIAutomationPage,
@@ -115,6 +116,9 @@ function renderPage(
       break
     case 'track-log':
       page = <TrackLogPage />
+      break
+    case 'cache-extract':
+      page = <CacheExtractPage />
       break
     case 'android-network-capture':
       page = <AndroidNetworkCapturePage />
