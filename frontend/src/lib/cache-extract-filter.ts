@@ -1,4 +1,5 @@
 import type { CacheExtractItem } from '@/lib/hdc-api/cache-extract'
+import { parseSearchTerms } from '@/lib/network-search'
 
 export interface IndexedCacheItem extends CacheExtractItem {
   q: string
@@ -34,11 +35,41 @@ export function formatCacheJsonValue(value: string): string | null {
   }
 }
 
+export function formatCacheJsonForEdit(value: string): string {
+  return formatCacheJsonValue(value) ?? value
+}
+
+/** 保存时压回一行 JSON；原来是双重编码字符串则继续按字符串写回。 */
+export function restoreCacheJsonValue(original: string, edited: string): string {
+  if (!formatCacheJsonValue(original)) return edited
+  try {
+    const editedParsed: unknown = JSON.parse(edited)
+    const originalParsed: unknown = JSON.parse(original.replace(/^\uFEFF/, '').trim())
+    if (typeof originalParsed === 'string') {
+      const inner = typeof editedParsed === 'string' ? JSON.parse(editedParsed) : editedParsed
+      return JSON.stringify(JSON.stringify(inner))
+    }
+    return JSON.stringify(editedParsed)
+  } catch {
+    return edited
+  }
+}
+
+export function cacheItemId(it: Pick<CacheExtractItem, 'path' | 'store' | 'key'>): string {
+  return `${it.path || it.store}:${it.key}`
+}
+
+export function canEditCacheItem(kind: string): boolean {
+  return kind !== 'set' && kind !== 'string-array'
+}
+
 export function indexCacheItems(items: CacheExtractItem[]): IndexedCacheItem[] {
   const out = items.map((it) => ({
     store: it.store,
+    path: it.path,
     key: it.key,
     value: it.value,
+    kind: it.kind,
     q: `${it.store}\n${it.key}\n${it.value}`.toLowerCase(),
   }))
   out.sort((a, b) => a.key.localeCompare(b.key) || a.store.localeCompare(b.store))
@@ -46,7 +77,10 @@ export function indexCacheItems(items: CacheExtractItem[]): IndexedCacheItem[] {
 }
 
 export function filterCacheItems(items: IndexedCacheItem[], term: string): IndexedCacheItem[] {
-  const q = term.trim().toLowerCase()
-  if (!q) return items
-  return items.filter((it) => (it.q || `${it.store}\n${it.key}\n${it.value}`.toLowerCase()).includes(q))
+  const terms = parseSearchTerms(term, false).map((item) => item.toLowerCase())
+  if (terms.length === 0) return items
+  return items.filter((it) => {
+    const q = it.q || `${it.store}\n${it.key}\n${it.value}`.toLowerCase()
+    return terms.some((part) => q.includes(part))
+  })
 }

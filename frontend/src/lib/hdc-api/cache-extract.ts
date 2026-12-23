@@ -8,14 +8,21 @@ export interface CacheExtractApp {
 
 export interface CacheExtractItem {
   store: string
+  path: string
   key: string
   value: string
+  kind: string
 }
 
 export interface CacheExtractResult {
   items: CacheExtractItem[]
   files: string[]
   warning?: string
+}
+
+export interface CacheExtractKeyRef {
+  path: string
+  key: string
 }
 
 function unwrapError(error: unknown): string {
@@ -44,12 +51,42 @@ export const cacheExtractAPI = {
       return {
         items: (res?.items || []).map((it) => ({
           store: String(it.store || ''),
+          path: String(it.path || ''),
           key: String(it.key || ''),
           value: String(it.value ?? ''),
+          kind: String(it.kind || ''),
         })),
         files: res?.files || [],
         warning: res?.warning || undefined,
       }
+    } catch (error) {
+      throw new Error(unwrapError(error))
+    }
+  },
+
+  updateKey: async (
+    deviceId: string,
+    platform: string,
+    packageName: string,
+    filePath: string,
+    key: string,
+    value: string
+  ): Promise<void> => {
+    try {
+      await App.UpdateDeviceCacheKey(deviceId, platform, packageName, filePath, key, value)
+    } catch (error) {
+      throw new Error(unwrapError(error))
+    }
+  },
+
+  deleteKeys: async (
+    deviceId: string,
+    platform: string,
+    packageName: string,
+    targets: CacheExtractKeyRef[]
+  ): Promise<void> => {
+    try {
+      await App.DeleteDeviceCacheKeys(deviceId, platform, packageName, targets)
     } catch (error) {
       throw new Error(unwrapError(error))
     }

@@ -1,10 +1,19 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Database, Search, RefreshCw, Copy, Check, X, Clock, Star, ListFilter } from 'lucide-react'
+import { Database, Search, RefreshCw, Copy, Check, X, Clock, Star, ListFilter, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectContent,
@@ -23,6 +32,7 @@ import {
   type CacheExtractApp,
   type CacheExtractItem,
 } from '@/lib/hdc-api/cache-extract'
+import { appAPI } from '@/lib/hdc-api/app'
 import {
   loadLastSearch,
   loadSearchHistory,
@@ -31,12 +41,17 @@ import {
   saveSearchHistory,
 } from '@/lib/cache-extract-search'
 import {
+  cacheItemId,
+  canEditCacheItem,
   filterCacheItems,
+  formatCacheJsonForEdit,
   formatCacheJsonValue,
   indexCacheItems,
+  restoreCacheJsonValue,
   previewCacheValue,
   type IndexedCacheItem,
 } from '@/lib/cache-extract-filter'
+import { parseSearchTerms } from '@/lib/network-search'
 import {
   cacheFavoriteKey,
   loadFavorites,
@@ -67,19 +82,25 @@ export function CacheExtractPage(): React.JSX.Element {
   const [files, setFiles] = useState<string[]>([])
   const [warning, setWarning] = useState('')
   const deviceId = selectedDevice?.connectKey || ''
-  const [searchTerm, setSearchTerm] = useState(() => loadLastSearch(deviceId))
+  const [searchTags, setSearchTags] = useState(() => parseSearchTerms(loadLastSearch(deviceId), false))
+  const [searchDraft, setSearchDraft] = useState('')
   const [searchHistory, setSearchHistory] = useState(() => loadSearchHistory(deviceId))
   const [showSearchHistory, setShowSearchHistory] = useState(false)
   const [favorites, setFavorites] = useState(() => loadFavorites(deviceId))
   const [favoritesFilterOn, setFavoritesFilterOn] = useState(() => loadFavoritesFilterOn(deviceId))
   const [loadingApps, setLoadingApps] = useState(false)
   const [extracting, setExtracting] = useState(false)
+  const [mutating, setMutating] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [formattedIds, setFormattedIds] = useState<Set<string>>(() => new Set())
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [editing, setEditing] = useState<IndexedCacheItem | null>(null)
+  const [editValue, setEditValue] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<IndexedCacheItem[] | null>(null)
+  const [restartAfterMutate, setRestartAfterMutate] = useState(true)
   const searchBoxRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const deferredSearch = useDeferredValue(searchTerm)
 
   const loadApps = useCallback(async () => {
     if (!selectedDevice) return
@@ -107,20 +128,26 @@ export function CacheExtractPage(): React.JSX.Element {
     setFiles([])
     setWarning('')
     setFormattedIds(new Set())
+    setSelectedIds(new Set())
     void loadApps()
   }, [loadApps])
 
   useEffect(() => {
-    setSearchTerm(loadLastSearch(deviceId))
+    setSearchTags(parseSearchTerms(loadLastSearch(deviceId), false))
+    setSearchDraft('')
     setSearchHistory(loadSearchHistory(deviceId))
     setShowSearchHistory(false)
     setFavorites(loadFavorites(deviceId))
     setFavoritesFilterOn(loadFavoritesFilterOn(deviceId))
   }, [deviceId])
 
+  const persistSearchTags = useCallback((tags: string[]) => {
+    setSearchTags(tags)
+    saveLastSearch(deviceId, tags.join(' '))
+  }, [deviceId])
+
   const rememberSearch = useCallback((raw: string) => {
     const trimmed = raw.trim()
-    saveLastSearch(deviceId, raw)
     if (!trimmed) return
     setSearchHistory((prev) => {
       const next = pushSearchHistory(prev, trimmed)
@@ -129,15 +156,28 @@ export function CacheExtractPage(): React.JSX.Element {
     })
   }, [deviceId])
 
-  const applySearch = useCallback((value: string) => {
-    setSearchTerm(value)
-  }, [])
+  const addSearchTag = useCallback((raw: string): boolean => {
+    const terms = parseSearchTerms(raw, false)
+    if (terms.length === 0) return false
+    const next = [...searchTags]
+    for (const term of terms) {
+      rememberSearch(term)
+      if (!next.some((item) => item.toLowerCase() === term.toLowerCase())) next.push(term)
+    }
+    persistSearchTags(next)
+    setSearchDraft('')
+    return true
+  }, [persistSearchTags, rememberSearch, searchTags])
+
+  const removeSearchTag = useCallback((tag: string) => {
+    persistSearchTags(searchTags.filter((item) => item !== tag))
+  }, [persistSearchTags, searchTags])
 
   const clearSearch = useCallback(() => {
-    setSearchTerm('')
-    saveLastSearch(deviceId, '')
+    persistSearchTags([])
+    setSearchDraft('')
     searchInputRef.current?.focus()
-  }, [deviceId])
+  }, [persistSearchTags])
 
   useEffect(() => {
     if (!showSearchHistory) return
@@ -165,6 +205,7 @@ export function CacheExtractPage(): React.JSX.Element {
       setFiles(res.files)
       setWarning(res.warning || '')
       setFormattedIds(new Set())
+      setSelectedIds(new Set())
       if (res.items.length === 0) {
         toast.warning(res.warning || '没有读到 KV')
       } else {
@@ -182,10 +223,10 @@ export function CacheExtractPage(): React.JSX.Element {
   const favoriteSet = useMemo(() => new Set(favorites), [favorites])
 
   const filtered = useMemo(() => {
-    const searched = filterCacheItems(items, deferredSearch)
+    const searched = filterCacheItems(items, searchTags.join(' '))
     if (!favoritesFilterOn) return searched
     return searched.filter((it) => favoriteSet.has(cacheFavoriteKey(it.key)))
-  }, [items, deferredSearch, favoritesFilterOn, favoriteSet])
+  }, [items, searchTags, favoritesFilterOn, favoriteSet])
 
   const toggleFavorite = (key: string): void => {
     const next = toggleFavoriteKey(favorites, key)
@@ -216,10 +257,117 @@ export function CacheExtractPage(): React.JSX.Element {
   }
 
   const handleCopy = async (it: CacheExtractItem): Promise<void> => {
-    const id = `${it.store}:${it.key}`
+    const id = cacheItemId(it)
     if (!(await copyTextToClipboard(`${it.key}=${it.value}`))) return
     setCopiedKey(id)
     setTimeout(() => setCopiedKey(null), 2000)
+  }
+
+  const busy = extracting || mutating
+  const allFilteredSelected = filtered.length > 0 && filtered.every((it) => selectedIds.has(cacheItemId(it)))
+
+  const toggleSelected = (id: string): void => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAllFiltered = (): void => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allFilteredSelected) {
+        for (const it of filtered) next.delete(cacheItemId(it))
+      } else {
+        for (const it of filtered) next.add(cacheItemId(it))
+      }
+      return next
+    })
+  }
+
+  const reloadAfterMutate = async (): Promise<void> => {
+    if (!selectedDevice || !packageName) return
+    const res = await cacheExtractAPI.extract(
+      selectedDevice.connectKey,
+      devicePlatform(selectedDevice.platform),
+      packageName
+    )
+    setItems(indexCacheItems(res.items))
+    setFiles(res.files)
+    setWarning(res.warning || '')
+    setFormattedIds(new Set())
+    setSelectedIds(new Set())
+  }
+
+  const openEdit = (it: IndexedCacheItem): void => {
+    if (!canEditCacheItem(it.kind)) {
+      toast.error('该类型暂不支持编辑')
+      return
+    }
+    setEditing(it)
+    setEditValue(formatCacheJsonForEdit(it.value))
+  }
+
+  const finishMutate = async (okText: string): Promise<void> => {
+    await reloadAfterMutate()
+    if (!restartAfterMutate || !selectedDevice || !packageName) {
+      toast.success(`${okText}，应用已停止，请重新打开后再看`)
+      return
+    }
+    try {
+      const started = await appAPI.startApp(
+        selectedDevice.connectKey,
+        packageName,
+        devicePlatform(selectedDevice.platform)
+      )
+      if (started.success) toast.success(`${okText}，已启动应用`)
+      else toast.warning(`${okText}，但启动应用失败`)
+    } catch {
+      toast.warning(`${okText}，但启动应用失败`)
+    }
+  }
+
+  const saveEdit = async (): Promise<void> => {
+    if (!selectedDevice || !packageName || !editing) return
+    setMutating(true)
+    try {
+      await cacheExtractAPI.updateKey(
+        selectedDevice.connectKey,
+        devicePlatform(selectedDevice.platform),
+        packageName,
+        editing.path,
+        editing.key,
+        restoreCacheJsonValue(editing.value, editValue)
+      )
+      setEditing(null)
+      await finishMutate('已改写')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '修改失败')
+    } finally {
+      setMutating(false)
+    }
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!selectedDevice || !packageName || !pendingDelete?.length) return
+    setMutating(true)
+    try {
+      await cacheExtractAPI.deleteKeys(
+        selectedDevice.connectKey,
+        devicePlatform(selectedDevice.platform),
+        packageName,
+        pendingDelete.map((it) => ({ path: it.path, key: it.key }))
+      )
+      const deleted = pendingDelete.length
+      setPendingDelete(null)
+      await finishMutate(`已删除 ${deleted} 条`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '删除失败')
+    } finally {
+      setMutating(false)
+    }
   }
 
   if (!selectedDevice) {
@@ -258,7 +406,7 @@ export function CacheExtractPage(): React.JSX.Element {
             })
             void loadApps()
           }}
-          disabled={loadingApps || extracting}
+          disabled={loadingApps || busy}
           className="gap-2"
         >
           <RefreshCw className={`h-4 w-4 ${loadingApps ? 'animate-spin' : ''}`} />
@@ -270,7 +418,7 @@ export function CacheExtractPage(): React.JSX.Element {
         <Select
           value={packageName || undefined}
           onValueChange={setPackageName}
-          disabled={loadingApps || apps.length === 0}
+          disabled={loadingApps || apps.length === 0 || busy}
         >
           <SelectTrigger className="w-[320px]">
             <SelectValue placeholder={loadingApps ? '正在读取应用…' : '选择应用'} />
@@ -288,44 +436,77 @@ export function CacheExtractPage(): React.JSX.Element {
         <Button
           size="sm"
           onClick={() => void handleExtract()}
-          disabled={!packageName || extracting}
+          disabled={!packageName || busy}
           className="gap-2"
         >
           <RefreshCw className={`h-4 w-4 ${extracting ? 'animate-spin' : ''}`} />
           提取缓存
         </Button>
         <div ref={searchBoxRef} className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            ref={searchInputRef}
-            placeholder="搜索 key / value / 文件名..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onFocus={() => {
+          <div
+            className="flex h-9 w-full min-w-0 flex-nowrap items-center gap-1 overflow-hidden rounded-md border border-input bg-background px-2"
+            onClick={() => {
+              searchInputRef.current?.focus()
               if (searchHistory.length > 0) setShowSearchHistory(true)
             }}
-            onBlur={() => rememberSearch(searchTerm)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                rememberSearch(searchTerm)
-                setShowSearchHistory(false)
-              } else if (e.key === 'Escape') {
-                setShowSearchHistory(false)
-              }
-            }}
-            className="pl-9 pr-8"
-          />
-          {searchTerm ? (
-            <button
-              type="button"
-              title="清除搜索"
-              aria-label="清除搜索"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-50 hover:opacity-100"
-              onClick={clearSearch}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          ) : null}
+          >
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+            {searchTags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs font-mono"
+                title={tag}
+              >
+                <span className="min-w-0 truncate whitespace-nowrap">{tag}</span>
+                <button
+                  type="button"
+                  className="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground"
+                  title="删除此筛选"
+                  aria-label={`删除筛选 ${tag}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    removeSearchTag(tag)
+                  }}
+                >
+                  <X className="h-2 w-2" />
+                </button>
+              </span>
+            ))}
+            <input
+              ref={searchInputRef}
+              placeholder={searchTags.length === 0 ? '搜索 key / value / 文件名，回车确认' : '添加…'}
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+              onFocus={() => {
+                if (searchHistory.length > 0) setShowSearchHistory(true)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ',') {
+                  e.preventDefault()
+                  if (addSearchTag(searchDraft)) setShowSearchHistory(false)
+                } else if (e.key === 'Backspace' && !searchDraft && searchTags.length > 0) {
+                  removeSearchTag(searchTags[searchTags.length - 1])
+                } else if (e.key === 'Escape') {
+                  setShowSearchHistory(false)
+                }
+              }}
+              className="min-w-[4ch] flex-1 truncate border-0 bg-transparent py-0.5 text-sm outline-none placeholder:text-muted-foreground"
+            />
+            {searchTags.length > 0 || searchDraft ? (
+              <button
+                type="button"
+                title="清除搜索"
+                aria-label="清除搜索"
+                className="rounded p-0.5 text-muted-foreground opacity-50 hover:opacity-100"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  clearSearch()
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
           {showSearchHistory && searchHistory.length > 0 ? (
             <div
               className="absolute top-full left-0 right-0 mt-1 z-50 max-h-52 overflow-y-auto rounded-md border border-border bg-popover shadow-lg"
@@ -337,8 +518,7 @@ export function CacheExtractPage(): React.JSX.Element {
                     key={item}
                     className="flex items-center gap-1.5 rounded-md px-2 py-1.5 cursor-pointer hover:bg-accent"
                     onClick={() => {
-                      applySearch(item)
-                      rememberSearch(item)
+                      addSearchTag(item)
                       setShowSearchHistory(false)
                       searchInputRef.current?.focus()
                     }}
@@ -381,6 +561,20 @@ export function CacheExtractPage(): React.JSX.Element {
           <ListFilter className="h-3.5 w-3.5" />
           {favoritesFilterOn ? '只看收藏' : '全部'}
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          disabled={selectedIds.size === 0 || busy}
+          onClick={() => {
+            const rows = items.filter((it) => selectedIds.has(cacheItemId(it)))
+            if (rows.length > 0) setPendingDelete(rows)
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          删除所选{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}
+        </Button>
         <span className="text-sm text-muted-foreground whitespace-nowrap">
           {filtered.length} / {items.length} 项
         </span>
@@ -396,14 +590,20 @@ export function CacheExtractPage(): React.JSX.Element {
       ) : null}
 
       <Card className="flex-1 min-h-0 overflow-hidden">
-        <div className="grid grid-cols-[minmax(8rem,0.7fr)_1fr_1fr_auto] gap-4 px-4 py-2 border-b text-xs font-medium text-muted-foreground bg-secondary/30">
+        <div className="grid grid-cols-[28px_minmax(8rem,0.7fr)_1fr_1fr_auto] gap-3 px-4 py-2 border-b text-xs font-medium text-muted-foreground bg-secondary/30">
+          <Checkbox
+            checked={allFilteredSelected}
+            disabled={filtered.length === 0 || busy}
+            onCheckedChange={() => toggleSelectAllFiltered()}
+            aria-label="全选当前列表"
+          />
           <span>文件</span>
           <span>Key</span>
           <span>Value</span>
-          <span className="w-16"></span>
+          <span className="w-28"></span>
         </div>
         <div ref={listRef} className="h-[calc(100%-36px)] overflow-auto">
-          {extracting ? (
+          {busy ? (
             <div className="flex items-center justify-center py-12">
               <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
@@ -419,7 +619,7 @@ export function CacheExtractPage(): React.JSX.Element {
             <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
               {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const it = filtered[virtualRow.index]
-                const id = `${it.store}:${it.key}`
+                const id = cacheItemId(it)
                 const preview = previewCacheValue(it.value)
                 const prettyJson = formatCacheJsonValue(it.value)
                 const showingJson = Boolean(prettyJson && formattedIds.has(id))
@@ -429,10 +629,16 @@ export function CacheExtractPage(): React.JSX.Element {
                     key={id}
                     data-index={virtualRow.index}
                     ref={rowVirtualizer.measureElement}
-                    className={`absolute left-0 top-0 grid w-full grid-cols-[minmax(8rem,0.7fr)_1fr_1fr_auto] gap-4 border-b border-border/30 px-4 py-1.5 hover:bg-secondary/30 group ${showingJson ? 'items-start' : 'items-center'}`}
+                    className={`absolute left-0 top-0 grid w-full grid-cols-[28px_minmax(8rem,0.7fr)_1fr_1fr_auto] gap-3 border-b border-border/30 px-4 py-1.5 hover:bg-secondary/30 group ${showingJson ? 'items-start' : 'items-center'}`}
                     style={{ transform: `translateY(${virtualRow.start}px)` }}
                   >
-                    <span className="font-mono text-xs text-muted-foreground truncate" title={it.store}>
+                    <Checkbox
+                      checked={selectedIds.has(id)}
+                      disabled={busy}
+                      onCheckedChange={() => toggleSelected(id)}
+                      aria-label={`选择 ${it.key}`}
+                    />
+                    <span className="font-mono text-xs text-muted-foreground truncate" title={it.path || it.store}>
                       {it.store}
                     </span>
                     <span className="font-mono text-sm text-muted-foreground truncate" title={it.key}>
@@ -477,6 +683,26 @@ export function CacheExtractPage(): React.JSX.Element {
                           <Copy className="h-3 w-3" />
                         )}
                       </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                        title={canEditCacheItem(it.kind) ? '编辑' : '该类型暂不支持编辑'}
+                        disabled={busy || !canEditCacheItem(it.kind)}
+                        onClick={() => openEdit(it)}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                        title="删除"
+                        disabled={busy}
+                        onClick={() => setPendingDelete([it])}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
                     </div>
                   </div>
                 )
@@ -485,6 +711,58 @@ export function CacheExtractPage(): React.JSX.Element {
           )}
         </div>
       </Card>
+
+      <Dialog open={Boolean(editing)} onOpenChange={(open) => { if (!open && !mutating) setEditing(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>编辑缓存</DialogTitle>
+            <DialogDescription>
+              将停止应用 {packageName} 并写回 {editing?.store} / {editing?.key}。
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            className={`font-mono text-xs ${editing && formatCacheJsonValue(editing.value) ? 'min-h-64' : 'min-h-32'}`}
+            disabled={mutating}
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={restartAfterMutate}
+              disabled={mutating}
+              onCheckedChange={(checked) => setRestartAfterMutate(checked === true)}
+            />
+            完成后启动应用
+          </label>
+          <DialogFooter>
+            <Button variant="outline" disabled={mutating} onClick={() => setEditing(null)}>取消</Button>
+            <Button disabled={mutating} onClick={() => void saveEdit()}>保存</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open && !mutating) setPendingDelete(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>删除缓存</DialogTitle>
+            <DialogDescription>
+              将停止应用 {packageName} 并删除 {pendingDelete?.length || 0} 条 Key。
+            </DialogDescription>
+          </DialogHeader>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={restartAfterMutate}
+              disabled={mutating}
+              onCheckedChange={(checked) => setRestartAfterMutate(checked === true)}
+            />
+            完成后启动应用
+          </label>
+          <DialogFooter>
+            <Button variant="outline" disabled={mutating} onClick={() => setPendingDelete(null)}>取消</Button>
+            <Button variant="destructive" disabled={mutating} onClick={() => void confirmDelete()}>删除</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -30,6 +30,7 @@ import {
   PerformanceMonitorPage,
   ProcessManagerPage,
   ScreenMirrorScreenshotPage,
+  MultiDeviceDemoPage,
   FileTransferPage,
   AppManagerPage,
   AppLayoutPage,
@@ -95,6 +96,9 @@ function renderPage(
       break
     case 'screenshot':
       page = <ScreenMirrorScreenshotPage />
+      break
+    case 'multi-demo':
+      page = <MultiDeviceDemoPage />
       break
     case 'file-transfer':
       page = <FileTransferPage />

@@ -347,6 +347,18 @@ export function DebugGetServerInfo() {
 }
 
 /**
+ * DeleteDeviceCacheKeys 删除一条或多条 XML KV。写回前会停止目标应用。
+ * @param {string} deviceId
+ * @param {string} platform
+ * @param {string} packageName
+ * @param {cacheextract$0.KeyRef[]} targets
+ * @returns {$CancellablePromise<void>}
+ */
+export function DeleteDeviceCacheKeys(deviceId, platform, packageName, targets) {
+    return $Call.ByID(942914345, deviceId, platform, packageName, targets);
+}
+
+/**
  * DeleteDeviceFile 删除设备上的文件
  * platform: "harmonyos" 或 "android"
  * @param {string} connectKey
@@ -2695,6 +2707,20 @@ export function UninstallAppByPlatform(connectKey, packageName, platform) {
     return $Call.ByID(4125878243, connectKey, packageName, platform).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType11($result);
     }));
+}
+
+/**
+ * UpdateDeviceCacheKey 改一条 XML KV。写回前会停止目标应用。
+ * @param {string} deviceId
+ * @param {string} platform
+ * @param {string} packageName
+ * @param {string} filePath
+ * @param {string} key
+ * @param {string} value
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateDeviceCacheKey(deviceId, platform, packageName, filePath, key, value) {
+    return $Call.ByID(1656675170, deviceId, platform, packageName, filePath, key, value);
 }
 
 /**

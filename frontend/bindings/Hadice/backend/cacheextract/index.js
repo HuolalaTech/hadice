@@ -5,5 +5,6 @@
 export {
     App,
     Item,
+    KeyRef,
     Result
 } from "./models.js";
