@@ -1,6 +1,6 @@
 {
-  "version": "2.4.2",
-  "releaseDate": "2026-12-11",
+  "version": "2.4.3",
+  "releaseDate": "2026-12-23",
   "downloadUrl": "https://huolalatech.github.io/hadice/download.html",
-  "releaseNotes": "1. 鸿蒙 ArkHook 抓包与安卓抓包新增「启动时等待Hook」选项，开启后在进程重启时于业务代码执行前完成 Hook 注入，抓取启动阶段最早的网络请求\n2. Mock 配置面板Body 编辑区头部新增复制、格式化 JSON、全部折叠/展开与 Body 内搜索高亮\n3. 修复抓包详情Overview 中 URL 末尾展开按钮消失的问题\n"
+  "releaseNotes": "1. 新增「缓存提取」：读取 Debug 应用沙箱中的 Preferences / SharedPreferences，按文件、Key、Value 展示；支持搜索、复制、JSON 格式化，以及按设备保存的搜索历史与 Key 收藏\n2. 网络请求、WebView 网页搜索框按设备记住搜索历史，可点选回填，支持单条删除\n3. 文件传输、投屏截屏左右面板可折叠，中间拖动条可调宽度\n4. 应用版本号：2.4.2 → 2.4.3\n"
 }
