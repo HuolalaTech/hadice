@@ -280,7 +280,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
       {
         title: '投屏设置',
         content:
-          '可以在设置中调整投屏画质、帧率等参数。画质越高延迟可能越大，建议根据实际情况调整。'
+          '可以在设置中调整投屏画质、帧率等参数。画质越高延迟可能越大，建议根据实际情况调整。左右面板可折叠，中间拖动条可调宽度。'
       }
     ],
     faqs: [
@@ -307,7 +307,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
       {
         title: '文件浏览',
         content:
-          '左右双栏布局，左侧为电脑文件系统，右侧为设备文件系统。可以分别浏览和导航不同目录。'
+          '左右双栏布局，左侧为设备文件系统，右侧为电脑文件系统。可以分别浏览和导航不同目录。两侧可折叠，中间拖动条可调宽度。'
       },
       {
         title: '上传文件到设备',
@@ -443,6 +443,37 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
         answer:
           'Mock 功能支持 Sophon 模式和 ArkHook 模式（HiProfiler 模式不支持）。请确认：\n• 已切换到 ArkHook 或 Sophon 模式\n• 规则已勾选"启用此规则"\n• URL 匹配规则正确（可使用正则表达式）\n• 抓包功能处于开启状态'
       },
+    ]
+  },
+
+  'cache-extract': {
+    description:
+      '缓存提取：读取 Debug 应用沙箱里的 Preferences / SharedPreferences，按 key:val 展示。走已有 USB 调试通道，无需端口反转。',
+    sections: [
+      {
+        title: '使用步骤',
+        content: [
+          '1. 连接设备，安装并打开目标 Debug 包（鸿蒙需 Debug 签名；安卓需 debuggable）',
+          '2. 左侧选择应用，点「提取缓存」',
+          '3. 表格显示文件、Key、Value，可搜索、复制',
+          '4. 搜索词按设备分别记住：下次打开仍在；点搜索框可点选该设备的历史，可单删；右侧 × 一键清空当前搜索',
+          '5. 点行内星星收藏 Key；「全部 / 只看收藏」切换列表。收藏按设备分开保存',
+          '6. Value 若是 JSON，点一下可格式化；再点一次收起'
+        ],
+        isList: true
+      },
+      {
+        title: '限制说明',
+        content:
+          '只解析已落盘的 XML KV。鸿蒙 XML 模式需应用 flush 后才是最新快照。正式签名包、MMKV / GSKV 二进制库第一期不展示。'
+      }
+    ],
+    faqs: [
+      {
+        question: '提取失败或列表为空？',
+        answer:
+          '鸿蒙：确认应用是 Debug 签名且已启动。安卓：确认是 debuggable 包。正式包系统不允许进入沙箱。'
+      }
     ]
   },
 

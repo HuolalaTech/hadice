@@ -15,6 +15,7 @@ import { shellAPI } from './shell'
 import { screenMirrorAPI } from './screen-mirror'
 import { networkCaptureAPI } from './network-capture'
 import { trackLogAPI } from './track-log'
+import { cacheExtractAPI } from './cache-extract'
 import { logAPI } from './log'
 
 /**
@@ -61,6 +62,8 @@ export const hdcAPI = {
   networkCapture: networkCaptureAPI,
 
   trackLog: trackLogAPI,
+
+  cacheExtract: cacheExtractAPI,
   
   // 应用日志管理
   ...logAPI

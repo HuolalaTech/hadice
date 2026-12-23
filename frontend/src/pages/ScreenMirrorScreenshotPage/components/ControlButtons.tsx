@@ -5,7 +5,8 @@ import {
   Volume2,
   Volume1,
   Power,
-  RotateCcw
+  RotateCcw,
+  PanelLeftClose
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -13,6 +14,7 @@ interface ControlButtonsProps {
   isStreaming: boolean
   onAction: (action: string) => void
   onRotate: () => void
+  onCollapsePanel?: () => void
 }
 
 /**
@@ -22,10 +24,24 @@ interface ControlButtonsProps {
 export function ControlButtons({
   isStreaming,
   onAction,
-  onRotate
+  onRotate,
+  onCollapsePanel
 }: ControlButtonsProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1 flex-shrink-0">
+      {onCollapsePanel ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={onCollapsePanel}
+          className="h-12 w-12"
+          title="折叠投屏"
+          aria-label="折叠投屏"
+        >
+          <PanelLeftClose className="h-5 w-5" />
+        </Button>
+      ) : null}
       <Button
         variant="outline"
         size="icon"

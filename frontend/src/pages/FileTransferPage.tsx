@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useDeviceStore } from '@/store/deviceStore'
 import { FileBrowserPane } from '@/components/file/FileBrowserPane'
 import { TransferQueue } from '@/components/file/TransferQueue'
+import { CollapsibleSplitPane } from '@/components/network/CollapsibleSplitPane'
 import { useFileBrowser } from '@/hooks/useFileBrowser'
 import { useFileTransfer } from '@/hooks/useFileTransfer'
 import { isHdcAvailable } from '@/lib/hdc'
@@ -188,81 +189,93 @@ export function FileTransferPage(): React.JSX.Element {
         </h1>
       </div>
 
-      {/* 双窗格文件管理器 */}
-      <div className="flex-1 flex gap-4 min-h-0">
-        {/* 设备文件窗格 */}
-        <FileBrowserPane
-          title="设备文件"
-          icon={Smartphone}
-          path={deviceBrowser.path}
-          pathInput={deviceBrowser.pathInput}
-          files={deviceBrowser.files}
-          loading={deviceBrowser.loading}
-          error={deviceBrowser.error}
-          selectedFiles={deviceBrowser.selectedFiles}
-          scrollAreaRef={deviceBrowser.scrollAreaRef}
-          onPathInputChange={deviceBrowser.handlePathInputChange}
-          onPathInputSubmit={deviceBrowser.handlePathInputSubmit}
-          onPathInputKeyDown={handleDevicePathInputKeyDown}
-          onNavigateUp={deviceBrowser.navigateUp}
-          onNavigateHome={deviceBrowser.navigateHome}
-          onRefresh={deviceBrowser.loadDirectory}
-          onFileClick={deviceBrowser.handleFileClick}
-          pathHistory={deviceBrowser.history}
-          onPathHistorySelect={deviceBrowser.navigateTo}
-          onRemovePathHistory={deviceBrowser.removeFromHistory}
-          isDevice={true}
-          onDeleteFile={handleDeleteDeviceFile}
-          actionButton={
-            <Button
-              variant={deviceBrowser.selectedFiles.size > 0 ? 'default' : 'outline'}
-              size="sm"
-              onClick={handlePullToLocal}
-              disabled={!selectedDevice || deviceBrowser.selectedFiles.size === 0}
-              className="h-7"
-            >
-              拉取到本地 <ArrowRight className="h-4 w-4 ml-1" />
-            </Button>
-          }
-        />
-
-        {/* 本地文件窗格 */}
-        <FileBrowserPane
-          title="本地文件"
-          icon={Monitor}
-          path={localBrowser.path}
-          pathInput={localBrowser.pathInput}
-          files={localBrowser.files}
-          loading={localBrowser.loading}
-          error={localBrowser.error}
-          selectedFiles={localBrowser.selectedFiles}
-          scrollAreaRef={localBrowser.scrollAreaRef}
-          onPathInputChange={localBrowser.handlePathInputChange}
-          onPathInputSubmit={localBrowser.handlePathInputSubmit}
-          onPathInputKeyDown={handleLocalPathInputKeyDown}
-          onNavigateUp={localBrowser.navigateUp}
-          onNavigateHome={localBrowser.navigateHome}
-          onRefresh={localBrowser.loadDirectory}
-          onFileClick={localBrowser.handleFileClick}
-          showOpenButton={true}
-          pathHistory={localBrowser.history}
-          onPathHistorySelect={localBrowser.navigateTo}
-          onRemovePathHistory={localBrowser.removeFromHistory}
-          isDevice={false}
-          onDeleteFile={handleDeleteLocalFile}
-          actionButton={
-            <Button
-              variant={localBrowser.selectedFiles.size > 0 ? 'default' : 'outline'}
-              size="sm"
-              onClick={handlePushToDevice}
-              disabled={!selectedDevice || localBrowser.selectedFiles.size === 0}
-              className="h-7"
-            >
-              <ArrowLeft className="h-4 w-4 mr-1" /> 推送到设备
-            </Button>
-          }
-        />
-      </div>
+      {/* 双窗格文件管理器：左右折叠 + 拖动调宽 */}
+      <CollapsibleSplitPane
+        className="flex-1"
+        defaultLeftPercent={50}
+        storageWidthKey="file-transfer-split-width"
+        storageCollapsedKey="file-transfer-split-collapsed"
+        leftExpandTitle="展开设备文件"
+        rightExpandTitle="展开本地文件"
+        separatorLabel="拖动调整设备文件与本地文件大小"
+        left={(controls) => (
+          <FileBrowserPane
+            title="设备文件"
+            icon={Smartphone}
+            path={deviceBrowser.path}
+            pathInput={deviceBrowser.pathInput}
+            files={deviceBrowser.files}
+            loading={deviceBrowser.loading}
+            error={deviceBrowser.error}
+            selectedFiles={deviceBrowser.selectedFiles}
+            scrollAreaRef={deviceBrowser.scrollAreaRef}
+            onPathInputChange={deviceBrowser.handlePathInputChange}
+            onPathInputSubmit={deviceBrowser.handlePathInputSubmit}
+            onPathInputKeyDown={handleDevicePathInputKeyDown}
+            onNavigateUp={deviceBrowser.navigateUp}
+            onNavigateHome={deviceBrowser.navigateHome}
+            onRefresh={deviceBrowser.loadDirectory}
+            onFileClick={deviceBrowser.handleFileClick}
+            pathHistory={deviceBrowser.history}
+            onPathHistorySelect={deviceBrowser.navigateTo}
+            onRemovePathHistory={deviceBrowser.removeFromHistory}
+            isDevice={true}
+            onDeleteFile={handleDeleteDeviceFile}
+            onCollapsePanel={controls.collapseLeft}
+            collapseSide="left"
+            actionButton={
+              <Button
+                variant={deviceBrowser.selectedFiles.size > 0 ? 'default' : 'outline'}
+                size="sm"
+                onClick={handlePullToLocal}
+                disabled={!selectedDevice || deviceBrowser.selectedFiles.size === 0}
+                className="h-7"
+              >
+                拉取到本地 <ArrowRight className="h-4 w-4 ml-1" />
+              </Button>
+            }
+          />
+        )}
+        right={(controls) => (
+          <FileBrowserPane
+            title="本地文件"
+            icon={Monitor}
+            path={localBrowser.path}
+            pathInput={localBrowser.pathInput}
+            files={localBrowser.files}
+            loading={localBrowser.loading}
+            error={localBrowser.error}
+            selectedFiles={localBrowser.selectedFiles}
+            scrollAreaRef={localBrowser.scrollAreaRef}
+            onPathInputChange={localBrowser.handlePathInputChange}
+            onPathInputSubmit={localBrowser.handlePathInputSubmit}
+            onPathInputKeyDown={handleLocalPathInputKeyDown}
+            onNavigateUp={localBrowser.navigateUp}
+            onNavigateHome={localBrowser.navigateHome}
+            onRefresh={localBrowser.loadDirectory}
+            onFileClick={localBrowser.handleFileClick}
+            showOpenButton={true}
+            pathHistory={localBrowser.history}
+            onPathHistorySelect={localBrowser.navigateTo}
+            onRemovePathHistory={localBrowser.removeFromHistory}
+            isDevice={false}
+            onDeleteFile={handleDeleteLocalFile}
+            onCollapsePanel={controls.collapseRight}
+            collapseSide="right"
+            actionButton={
+              <Button
+                variant={localBrowser.selectedFiles.size > 0 ? 'default' : 'outline'}
+                size="sm"
+                onClick={handlePushToDevice}
+                disabled={!selectedDevice || localBrowser.selectedFiles.size === 0}
+                className="h-7"
+              >
+                <ArrowLeft className="h-4 w-4 mr-1" /> 推送到设备
+              </Button>
+            }
+          />
+        )}
+      />
 
       {/* 传输队列 */}
       <TransferQueue

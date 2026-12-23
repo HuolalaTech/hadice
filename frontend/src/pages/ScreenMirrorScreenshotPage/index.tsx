@@ -24,6 +24,7 @@ import { PreviewDialog } from './components/PreviewDialog'
 import { WindowToggleButton } from '@/components/layout/WindowToggleButton'
 import { HelpToggleButton } from '@/components/layout/HelpToggleButton'
 import { NoDeviceState } from '@/components/layout/NoDeviceState'
+import { CollapsibleSplitPane } from '@/components/network/CollapsibleSplitPane'
 
 /**
  * 投屏截屏页面
@@ -36,33 +37,33 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
   const [videoQuality, setVideoQuality] = useState<'0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7' | '0.8' | '0.9'>('0.9')
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false)
   const [rotationQuarterTurns, setRotationQuarterTurns] = useState(0)
-  const mainContentRef = useRef<HTMLDivElement | null>(null)
-  const controlsRef = useRef<HTMLDivElement | null>(null)
+  const [mainContentEl, setMainContentEl] = useState<HTMLDivElement | null>(null)
+  const [controlsEl, setControlsEl] = useState<HTMLDivElement | null>(null)
   const [mirrorAvailableSize, setMirrorAvailableSize] = useState<{
     width: number
     height: number
   } | null>(null)
 
   useEffect(() => {
-    const mainContent = mainContentRef.current
-    const controls = controlsRef.current
-    if (!mainContent || !controls) return
+    if (!mainContentEl || !controlsEl) return
 
     const updateAvailableSize = () => {
-      const mainBounds = mainContent.getBoundingClientRect()
-      const controlsBounds = controls.getBoundingClientRect()
+      const mainBounds = mainContentEl.getBoundingClientRect()
+      const controlsBounds = controlsEl.getBoundingClientRect()
+      // ponytail: 折叠/未布局时宽高会是 0，写入会把画面压成一条缝；等真实尺寸再更新
+      if (mainBounds.width <= 0 || mainBounds.height <= 0) return
       setMirrorAvailableSize({
         width: Math.max(0, mainBounds.width - controlsBounds.width - 4),
-        height: Math.max(0, mainBounds.height)
+        height: mainBounds.height
       })
     }
 
     updateAvailableSize()
     const observer = new ResizeObserver(updateAvailableSize)
-    observer.observe(mainContent)
-    observer.observe(controls)
+    observer.observe(mainContentEl)
+    observer.observe(controlsEl)
     return () => observer.disconnect()
-  }, [selectedDevice])
+  }, [mainContentEl, controlsEl])
 
   // 预览弹窗状态
   const [previewDialogOpen, setPreviewDialogOpen] = useState(false)
@@ -264,52 +265,61 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
         </div>
       )}
 
-      {/* 主内容区 */}
-      <div ref={mainContentRef} className="flex-1 flex gap-1 min-h-0 overflow-hidden">
-        {/* 左侧：投屏显示区域和控制按钮 */}
-        <div className="flex items-start gap-1 flex-shrink-0">
-          <ScreenMirrorView
-            isStreaming={isStreaming}
-            isAndroid={isAndroid}
-            isH264={isH264}
-            displaySize={displaySize}
-            availableSize={mirrorAvailableSize}
-            rotationQuarterTurns={rotationQuarterTurns}
-            imgRef={imgRef}
-            canvasRef={canvasRef}
-            onImageClick={handleImageClick}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseLeave}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-            onTouchCancel={handleTouchCancel}
-            onWheel={handleWheel}
-          />
-
-          <div ref={controlsRef}>
-            <ControlButtons
+      {/* 主内容区：左右折叠 + 拖动调宽 */}
+      <CollapsibleSplitPane
+        className="flex-1"
+        defaultLeftPercent={42}
+        storageWidthKey="screenshot-split-width"
+        storageCollapsedKey="screenshot-split-collapsed"
+        leftExpandTitle="展开投屏"
+        rightExpandTitle="展开截图画廊"
+        separatorLabel="拖动调整投屏与截图画廊大小"
+        left={(controls) => (
+          <div ref={setMainContentEl} className="flex h-full w-full min-h-0 min-w-0 items-start gap-1 overflow-hidden">
+            <ScreenMirrorView
               isStreaming={isStreaming}
-              onAction={handleControlAction}
-              onRotate={() => setRotationQuarterTurns((turns) => (turns + 1) % 4)}
+              isAndroid={isAndroid}
+              isH264={isH264}
+              displaySize={displaySize}
+              availableSize={mirrorAvailableSize}
+              rotationQuarterTurns={rotationQuarterTurns}
+              imgRef={imgRef}
+              canvasRef={canvasRef}
+              onImageClick={handleImageClick}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              onTouchCancel={handleTouchCancel}
+              onWheel={handleWheel}
             />
+            <div ref={setControlsEl}>
+              <ControlButtons
+                isStreaming={isStreaming}
+                onAction={handleControlAction}
+                onRotate={() => setRotationQuarterTurns((turns) => (turns + 1) % 4)}
+                onCollapsePanel={controls.collapseLeft}
+              />
+            </div>
           </div>
-        </div>
-
-        {/* 右侧：图片画廊 */}
-        <ScreenshotGallery
-          currentScreenshot={currentScreenshot}
-          history={history}
-          imageCache={imageCache}
-          imageDimensions={imageDimensions}
-          onView={handleView}
-          onOpen={handleOpenFile}
-          onCopy={handleCopyImage}
-          onDelete={handleDeleteScreenshot}
-        />
-      </div>
+        )}
+        right={(controls) => (
+          <ScreenshotGallery
+            currentScreenshot={currentScreenshot}
+            history={history}
+            imageCache={imageCache}
+            imageDimensions={imageDimensions}
+            onView={handleView}
+            onOpen={handleOpenFile}
+            onCopy={handleCopyImage}
+            onDelete={handleDeleteScreenshot}
+            onCollapsePanel={controls.collapseRight}
+          />
+        )}
+      />
 
       {/* 设置弹窗 */}
       <SettingsDialog

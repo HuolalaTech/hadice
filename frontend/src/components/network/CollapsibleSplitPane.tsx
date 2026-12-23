@@ -19,6 +19,9 @@ export interface CollapsibleSplitPaneProps {
   storageWidthKey?: string
   storageCollapsedKey?: string
   className?: string
+  leftExpandTitle?: string
+  rightExpandTitle?: string
+  separatorLabel?: string
 }
 
 const COLLAPSED_W = 36
@@ -54,6 +57,9 @@ export function CollapsibleSplitPane({
   storageWidthKey = WIDTH_KEY,
   storageCollapsedKey = COLLAPSED_KEY,
   className,
+  leftExpandTitle = '展开 URL 列表',
+  rightExpandTitle = '展开响应详情',
+  separatorLabel = '拖动调整 URL 列表与响应详情大小',
 }: CollapsibleSplitPaneProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const [leftPercent, setLeftPercent] = useState(() => loadWidth(storageWidthKey, defaultLeftPercent))
@@ -179,7 +185,7 @@ export function CollapsibleSplitPane({
             pointerEvents: leftCollapsed ? 'auto' : 'none',
           }}
         >
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="展开 URL 列表" onClick={expandAll}>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title={leftExpandTitle} onClick={expandAll}>
             <PanelLeftOpen className="h-4 w-4" />
           </Button>
         </div>
@@ -189,7 +195,7 @@ export function CollapsibleSplitPane({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="拖动调整 URL 列表与响应详情大小"
+        aria-label={separatorLabel}
         title="拖动调整大小，双击还原"
         aria-hidden={!bothExpanded}
         className={cn(
@@ -252,7 +258,7 @@ export function CollapsibleSplitPane({
             pointerEvents: rightCollapsed ? 'auto' : 'none',
           }}
         >
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="展开响应详情" onClick={expandAll}>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title={rightExpandTitle} onClick={expandAll}>
             <PanelRightOpen className="h-4 w-4" />
           </Button>
         </div>
