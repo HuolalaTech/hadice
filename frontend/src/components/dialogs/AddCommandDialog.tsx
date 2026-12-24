@@ -86,10 +86,10 @@ export function AddCommandDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={handleCancel}>
+          <Button data-button-id="cancel" data-button-label="取消" variant="outline" onClick={handleCancel}>
             取消
           </Button>
-          <Button onClick={handleSubmit} disabled={!name.trim() || !command.trim()}>
+          <Button data-button-id="add" data-button-label="添加" onClick={handleSubmit} disabled={!name.trim() || !command.trim()}>
             添加
           </Button>
         </DialogFooter>

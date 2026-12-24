@@ -95,7 +95,7 @@ export function ProcessFilter({
 
   return (
     <div ref={containerRef} className="relative">
-      <button
+      <button data-button-id="select-process" data-button-label="选择进程"
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen(!open)}

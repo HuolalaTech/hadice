@@ -110,7 +110,7 @@ export function SystemInfoPage(): React.JSX.Element {
           <WindowToggleButton />
             <HelpToggleButton />
         </h1>
-        <Button
+        <Button data-button-id="refresh" data-button-label="刷新"
           variant="outline"
           size="sm"
           onClick={fetchData}
@@ -173,7 +173,7 @@ export function SystemInfoPage(): React.JSX.Element {
                   <span className="font-mono text-sm truncate" title={value}>
                     {highlightText(value)}
                   </span>
-                  <Button
+                  <Button data-button-id="copy" data-button-label="复制" title="复制" aria-label="复制"
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"

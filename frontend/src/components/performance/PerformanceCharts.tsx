@@ -39,8 +39,8 @@ import { getChartChrome } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 
 function useChartChrome() {
-  const theme = useThemeStore((s) => s.theme)
-  return useMemo(() => getChartChrome(theme), [theme])
+  const mode = useThemeStore((s) => s.mode)
+  return useMemo(() => getChartChrome(mode), [mode])
 }
 
 /**
@@ -816,7 +816,7 @@ export function FaultLogList({
           </div>
           <div className="relative border rounded-md overflow-auto max-h-[60vh]">
             {!loadingDetail && detailText && (
-              <button
+              <button data-button-id="copy" data-button-label="复制"
                 onClick={handleCopy}
                 className="absolute top-2 right-2 z-10 px-2 py-1 text-xs bg-secondary/80 hover:bg-secondary rounded border border-border/50 text-muted-foreground hover:text-foreground transition-colors"
               >

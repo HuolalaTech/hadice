@@ -202,19 +202,19 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
         <div className="flex items-center gap-1">
           {/* 投屏按钮 */}
           {!isStreaming ? (
-            <Button onClick={handleStartStreaming} disabled={isStreamingLoading} className="gap-2">
+            <Button data-button-id="start-mirror" data-button-label="投屏" onClick={handleStartStreaming} disabled={isStreamingLoading} className="gap-2">
               <Play className="h-4 w-4" />
               {isStreamingLoading ? '连接中...' : '投屏'}
             </Button>
           ) : (
-            <Button onClick={handleStopStreaming} disabled={isStreamingLoading} variant="destructive" className="gap-2">
+            <Button data-button-id="stop-mirror" data-button-label="停止投屏" onClick={handleStopStreaming} disabled={isStreamingLoading} variant="destructive" className="gap-2">
               <Square className="h-4 w-4" />
               {isStreamingLoading ? '停止中...' : '投屏'}
             </Button>
           )}
 
           {/* 截屏按钮 */}
-          <Button onClick={handleCapture} disabled={isCapturing} className="gap-2">
+          <Button data-button-id="capture" data-button-label="截屏" onClick={handleCapture} disabled={isCapturing} className="gap-2">
             {isCapturing ? (
               <>
                 <RefreshCw className="h-4 w-4 animate-spin" />
@@ -230,7 +230,7 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
 
           {/* 录屏按钮 */}
           {isRecording ? (
-            <Button
+            <Button data-button-id="record" data-button-label="录屏"
               variant="destructive"
               onClick={handleStopRecord}
               disabled={!recordingFileName}
@@ -240,14 +240,14 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
               录屏
             </Button>
           ) : (
-            <Button variant="outline" onClick={handleStartRecord} disabled={isCapturing} className="gap-2">
+            <Button data-button-id="record" data-button-label="录屏" variant="outline" onClick={handleStartRecord} disabled={isCapturing} className="gap-2">
               <Video className="h-4 w-4" />
               录屏
             </Button>
           )}
 
           {/* 设置按钮 */}
-          <Button
+          <Button data-button-id="open-settings" data-button-label="设置" title="设置" aria-label="设置"
             variant="ghost"
             size="icon"
             onClick={() => setSettingsDialogOpen(true)}

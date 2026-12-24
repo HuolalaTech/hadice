@@ -38,6 +38,7 @@ import { copyTextToClipboard } from '@/lib/clipboard'
 import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
 import { MONO_FONT_FAMILY } from '@/lib/utils'
 import type { MockConfig, MockRule, MockResponseMode, MockReplaceRule } from '@/types/hdc'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 
 interface MockConfigDialogProps {
@@ -266,7 +267,7 @@ export function MockConfigDialog({
                         <div className="break-words">{rule.matchCondition.urlPattern || '(空)'}</div>
                       </TableCell>
                       <TableCell className="w-[60px]" onClick={(e) => e.stopPropagation()}>
-                        <Button
+                        <Button data-button-id="delete-rule" data-button-label="删除规则" title="删除规则" aria-label="删除规则"
                           variant="ghost"
                           size="sm"
                           className="h-8 w-8 p-0"
@@ -317,10 +318,10 @@ export function MockConfigDialog({
 
         {/* 底部按钮 */}
         <div className="flex justify-end gap-2 pt-3 border-t">
-          <Button variant="outline" onClick={handleCancel}>
+          <Button data-button-id="cancel" data-button-label="取消" variant="outline" onClick={handleCancel}>
             取消
           </Button>
-          <Button onClick={handleSave}>保存配置</Button>
+          <Button data-button-id="save-config" data-button-label="保存配置" onClick={handleSave}>保存配置</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -479,7 +480,7 @@ function MockRuleDetail({
                 placeholder="输入测试 URL"
                 className="flex-1 min-w-0"
               />
-              <Button
+              <Button data-button-id="test-url" data-button-label="测试"
                 variant="outline"
                 size="sm"
                 onClick={() => onTestUrlMatch(rule.matchCondition.urlPattern, isRegexMode)}
@@ -671,7 +672,7 @@ function ReplaceModeConfig({
                   placeholder="Header 值"
                   className="flex-1 h-10 min-w-0"
                 />
-                <Button
+                <Button data-button-id="remove-header" data-button-label="删除响应头" title="删除响应头" aria-label="删除响应头"
                   variant="ghost"
                   size="sm"
                   onClick={() => handleRemoveHeader(index)}
@@ -682,7 +683,7 @@ function ReplaceModeConfig({
               </div>
             ))}
           </div>
-          <Button variant="outline" size="sm" onClick={handleAddHeader}>
+          <Button data-button-id="add-header" data-button-label="添加响应头" variant="outline" size="sm" onClick={handleAddHeader}>
             <Plus className="h-4 w-4 mr-2" />
             添加响应头
           </Button>
@@ -697,7 +698,7 @@ function ReplaceModeConfig({
           style={{ width: '98%', maxWidth: '98%' }}
         >
           <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
-            <Button
+            <Button data-button-id="copy-body" data-button-label="复制 Body"
               variant="ghost"
               size="sm"
               className="h-7 w-7 p-0 flex-shrink-0"
@@ -711,10 +712,10 @@ function ReplaceModeConfig({
                 <Copy className="h-3.5 w-3.5" />
               )}
             </Button>
-            <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onFormatJson}>
+            <Button data-button-id="format-json" data-button-label="格式化 JSON" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onFormatJson}>
               格式化 JSON
             </Button>
-            <Button
+            <Button data-button-id={bodyFolded ? 'expand-all' : 'collapse-all'} data-button-label={bodyFolded ? '全部展开' : '全部折叠'}
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
@@ -746,7 +747,7 @@ function ReplaceModeConfig({
               onPrev={() => setActiveMatchIndex((prev) => (prev - 1 + bodyMatchCount) % bodyMatchCount)}
               onNext={() => setActiveMatchIndex((prev) => (prev + 1) % bodyMatchCount)}
             />
-            <Button
+            <Button data-button-id="clear" data-button-label="清空"
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs ml-auto text-muted-foreground hover:text-foreground"
@@ -827,7 +828,7 @@ function JsonBodyEditor({
   activeMatchIndex = 0,
   className
 }: JsonBodyEditorProps): React.JSX.Element {
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   const extensions = useMemo<Extension[]>(() => [
     json(),
     linter(preciseJsonLinter()),
@@ -843,7 +844,7 @@ function JsonBodyEditor({
         height="100%"
         width="100%"
         maxWidth="100%"
-        theme={theme}
+        theme={isDarkTheme(mode) ? 'dark' : 'light'}
         basicSetup={{
           lineNumbers: true,
           foldGutter: true,
@@ -1016,7 +1017,7 @@ function OverrideModeConfig({
           <div key={rule.id} className="border rounded-md p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">规则 #{index + 1}</span>
-              <Button
+              <Button data-button-id="delete-replace-rule" data-button-label="删除替换规则" title="删除替换规则" aria-label="删除替换规则"
                 variant="ghost"
                 size="sm"
                 onClick={() => onDeleteRule(rule.id)}
@@ -1055,7 +1056,7 @@ function OverrideModeConfig({
                   placeholder='{"status": "success", "data": {}}'
                   className="font-mono text-xs min-h-[60px]"
                 />
-                <Button
+                <Button data-button-id="test-replace" data-button-label="测试替换"
                   variant="outline"
                   size="sm"
                   onClick={() => handleTestReplace(rule, testTexts[rule.id] || '')}
@@ -1068,7 +1069,7 @@ function OverrideModeConfig({
           </div>
         ))}
 
-        <Button variant="outline" size="sm" onClick={onAddRule}>
+        <Button data-button-id="add-replace-rule" data-button-label="添加替换规则" variant="outline" size="sm" onClick={onAddRule}>
           <Plus className="h-4 w-4 mr-2" />
           添加替换规则
         </Button>

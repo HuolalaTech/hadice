@@ -397,7 +397,7 @@ export function CacheExtractPage(): React.JSX.Element {
           <WindowToggleButton />
           <HelpToggleButton />
         </h1>
-        <Button
+        <Button data-button-id="refresh-apps" data-button-label="刷新应用"
           variant="outline"
           size="sm"
           onClick={() => {
@@ -433,7 +433,7 @@ export function CacheExtractPage(): React.JSX.Element {
             ))}
           </SelectContent>
         </Select>
-        <Button
+        <Button data-button-id="extract-cache" data-button-label="提取缓存"
           size="sm"
           onClick={() => void handleExtract()}
           disabled={!packageName || busy}
@@ -458,7 +458,7 @@ export function CacheExtractPage(): React.JSX.Element {
                 title={tag}
               >
                 <span className="min-w-0 truncate whitespace-nowrap">{tag}</span>
-                <button
+                <button data-button-id="delete-filter" data-button-label="删除此筛选"
                   type="button"
                   className="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground"
                   title="删除此筛选"
@@ -493,7 +493,7 @@ export function CacheExtractPage(): React.JSX.Element {
               className="min-w-[4ch] flex-1 truncate border-0 bg-transparent py-0.5 text-sm outline-none placeholder:text-muted-foreground"
             />
             {searchTags.length > 0 || searchDraft ? (
-              <button
+              <button data-button-id="clear-search" data-button-label="清除搜索"
                 type="button"
                 title="清除搜索"
                 aria-label="清除搜索"
@@ -527,7 +527,7 @@ export function CacheExtractPage(): React.JSX.Element {
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-popover-foreground">
                       {item}
                     </span>
-                    <button
+                    <button data-button-id="delete-search-history" data-button-label="删除此搜索记录"
                       type="button"
                       className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/40 hover:bg-destructive/10 hover:text-destructive"
                       title="删除此搜索记录"
@@ -550,7 +550,7 @@ export function CacheExtractPage(): React.JSX.Element {
             </div>
           ) : null}
         </div>
-        <Button
+        <Button data-button-id={favoritesFilterOn ? 'show-all' : 'filter-favorites'} data-button-label={favoritesFilterOn ? '显示全部' : '只看收藏'}
           type="button"
           variant={favoritesFilterOn ? 'default' : 'outline'}
           size="sm"
@@ -561,7 +561,7 @@ export function CacheExtractPage(): React.JSX.Element {
           <ListFilter className="h-3.5 w-3.5" />
           {favoritesFilterOn ? '只看收藏' : '全部'}
         </Button>
-        <Button
+        <Button data-button-id="delete-selected" data-button-label="删除所选"
           type="button"
           variant="outline"
           size="sm"
@@ -662,7 +662,7 @@ export function CacheExtractPage(): React.JSX.Element {
                       </span>
                     )}
                     <div className="flex items-center justify-end gap-0.5">
-                      <Button
+                      <Button data-button-id={starred ? 'unfavorite' : 'favorite'} data-button-label={starred ? '取消收藏' : '收藏此 Key'}
                         variant="ghost"
                         size="icon"
                         className={`h-6 w-6 ${starred ? 'text-amber-500' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}
@@ -671,7 +671,7 @@ export function CacheExtractPage(): React.JSX.Element {
                       >
                         <Star className={`h-3 w-3 ${starred ? 'fill-amber-500' : ''}`} />
                       </Button>
-                      <Button
+                      <Button data-button-id="copy" data-button-label="复制" title="复制" aria-label="复制"
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -683,7 +683,7 @@ export function CacheExtractPage(): React.JSX.Element {
                           <Copy className="h-3 w-3" />
                         )}
                       </Button>
-                      <Button
+                      <Button data-button-id="edit" data-button-label={canEditCacheItem(it.kind) ? '编辑' : '该类型暂不支持编辑'}
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -693,7 +693,7 @@ export function CacheExtractPage(): React.JSX.Element {
                       >
                         <Pencil className="h-3 w-3" />
                       </Button>
-                      <Button
+                      <Button data-button-id="delete" data-button-label="删除"
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -735,8 +735,8 @@ export function CacheExtractPage(): React.JSX.Element {
             完成后启动应用
           </label>
           <DialogFooter>
-            <Button variant="outline" disabled={mutating} onClick={() => setEditing(null)}>取消</Button>
-            <Button disabled={mutating} onClick={() => void saveEdit()}>保存</Button>
+            <Button data-button-id="cancel" data-button-label="取消" variant="outline" disabled={mutating} onClick={() => setEditing(null)}>取消</Button>
+            <Button data-button-id="save" data-button-label="保存" disabled={mutating} onClick={() => void saveEdit()}>保存</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -758,8 +758,8 @@ export function CacheExtractPage(): React.JSX.Element {
             完成后启动应用
           </label>
           <DialogFooter>
-            <Button variant="outline" disabled={mutating} onClick={() => setPendingDelete(null)}>取消</Button>
-            <Button variant="destructive" disabled={mutating} onClick={() => void confirmDelete()}>删除</Button>
+            <Button data-button-id="cancel" data-button-label="取消" variant="outline" disabled={mutating} onClick={() => setPendingDelete(null)}>取消</Button>
+            <Button data-button-id="delete" data-button-label="删除" variant="destructive" disabled={mutating} onClick={() => void confirmDelete()}>删除</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -250,7 +250,7 @@ export function ConnectionDiagDialog({
       <DialogContent className="max-w-3xl [&>button]:hidden">
         <DialogHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <DialogTitle>连接诊断</DialogTitle>
-          <Button
+          <Button data-button-id="close" data-button-label="关闭" title="关闭" aria-label="关闭"
             variant="ghost"
             size="icon"
             className="h-8 w-8"
@@ -303,7 +303,7 @@ export function ConnectionDiagDialog({
               </Card>
             </div>
             <div className="flex flex-col gap-2 justify-center">
-              <Button
+              <Button data-button-id="restart-hdc" data-button-label="重启 HDC 服务"
                 variant="outline"
                 size="sm"
                 className="gap-2"
@@ -317,7 +317,7 @@ export function ConnectionDiagDialog({
                 )}
                 重启 HDC 服务
               </Button>
-              <Button
+              <Button data-button-id="refresh" data-button-label="刷新"
                 variant="outline"
                 size="sm"
                 className="gap-2"
@@ -376,7 +376,7 @@ export function ConnectionDiagDialog({
               </Card>
             </div>
             <div className="flex flex-col gap-2 justify-center">
-              <Button
+              <Button data-button-id="restart-adb" data-button-label="重启 ADB 服务"
                 variant="outline"
                 size="sm"
                 className="gap-2"
@@ -390,7 +390,7 @@ export function ConnectionDiagDialog({
                 )}
                 重启 ADB 服务
               </Button>
-              <Button
+              <Button data-button-id="refresh" data-button-label="刷新"
                 variant="outline"
                 size="sm"
                 className="gap-2"

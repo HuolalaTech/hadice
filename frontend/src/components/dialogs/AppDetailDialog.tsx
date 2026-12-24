@@ -426,7 +426,7 @@ export function AppDetailDialog({
             <div className="mt-4 pt-4 border-t border-border">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                 {app.isRunning ? (
-                  <Button
+                  <Button data-button-id="stop-app" data-button-label="停止应用"
                     variant="outline"
                     size="sm"
                     onClick={async () => {
@@ -445,7 +445,7 @@ export function AppDetailDialog({
                     停止应用
                   </Button>
                 ) : (
-                  <Button
+                  <Button data-button-id="start-app" data-button-label="启动应用"
                     variant="outline"
                     size="sm"
                     onClick={async () => {
@@ -464,7 +464,7 @@ export function AppDetailDialog({
                     启动应用
                   </Button>
                 )}
-                <Button
+                <Button data-button-id="clear-data" data-button-label="清除数据"
                   variant="outline"
                   size="sm"
                   onClick={() => {
@@ -475,7 +475,7 @@ export function AppDetailDialog({
                   <Database className="h-4 w-4 mr-2" />
                   清除数据
                 </Button>
-                <Button
+                <Button data-button-id="clear-cache" data-button-label="清除缓存"
                   variant="outline"
                   size="sm"
                   onClick={() => {
@@ -487,7 +487,7 @@ export function AppDetailDialog({
                   清除缓存
                 </Button>
                 {!app.isSystemApp && (
-                  <Button
+                  <Button data-button-id="uninstall-app" data-button-label="卸载应用"
                     variant="destructive"
                     size="sm"
                     onClick={() => {

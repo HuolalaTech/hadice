@@ -71,7 +71,7 @@ function TreeNodeView({
 
   return (
     <div>
-      <button
+      <button data-button-id="select-layout-node" data-button-label="选择布局节点"
         type="button"
         data-layout-node={node.id}
         className={cn(

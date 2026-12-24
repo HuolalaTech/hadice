@@ -276,7 +276,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
         onTransitionEnd={onBarTransitionEnd}
       >
         {/* 收起：圆形入口；展开过程中藏掉以免抢位 */}
-        <button
+        <button data-button-id="expand-toolbar" data-button-label="单击展开 · 拖动可移动"
           type="button"
           title="单击展开 · 拖动可移动"
           aria-hidden={barOpen}
@@ -320,7 +320,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
                 autoComplete="off"
               />
               {urlInput.length > 0 && (
-                <button
+                <button data-button-id="clear" data-button-label="清除"
                   type="button"
                   title="清除"
                   className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-40 hover:opacity-100"
@@ -333,7 +333,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
                 </button>
               )}
             </div>
-            <Button type="submit" size="sm" className="h-7 shrink-0 px-2 text-xs" disabled={busy !== null}>
+            <Button data-button-id="open-url" data-button-label="打开" type="submit" size="sm" className="h-7 shrink-0 px-2 text-xs" disabled={busy !== null}>
               {busy === 'open' ? <Loader2 className="h-3 w-3 animate-spin" /> : '打开'}
             </Button>
           </form>
@@ -358,7 +358,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
             ))}
           </select>
 
-          <Button
+          <Button data-button-id="open-devtools" data-button-label="DevTools"
             type="button"
             size="sm"
             variant="outline"
@@ -371,7 +371,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
             DevTools
           </Button>
 
-          <Button
+          <Button data-button-id="open-system-browser" data-button-label="系统浏览器"
             type="button"
             size="sm"
             variant="outline"
@@ -384,7 +384,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
             系统浏览器
           </Button>
 
-          <Button
+          <Button data-button-id="focus-content" data-button-label="聚焦内容窗"
             type="button"
             size="sm"
             variant="ghost"
@@ -398,7 +398,7 @@ export function WebPeekViewerPage(): React.JSX.Element {
             <PanelRightOpen className="h-3.5 w-3.5" />
           </Button>
 
-          <Button
+          <Button data-button-id="collapse-toolbar" data-button-label="收缩工具条"
             type="button"
             size="sm"
             variant="ghost"

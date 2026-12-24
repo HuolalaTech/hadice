@@ -33,6 +33,7 @@ import { openWebPeek } from '@/lib/open-web-peek'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import { useNetworkFavoriteStore } from '@/store/networkFavoriteStore'
 import { useDeviceStore } from '@/store/deviceStore'
@@ -520,7 +521,7 @@ const MemoizedRow = React.memo(function MemoizedRow({
     : 'hover:bg-surface-subtle/80'
 
   const favoriteStarButton = (
-    <button
+    <button data-button-id={fav ? 'unfavorite' : 'favorite'} data-button-label={fav ? '取消收藏' : '收藏'}
       type="button"
       className={cn(
         'shrink-0 p-0.5 rounded transition-opacity hover:text-amber-500',
@@ -774,7 +775,7 @@ export function NetworkRequestTable({
     : ''
   const [searchHistory, setSearchHistory] = useState(() => loadSearchHistory(searchHistoryKey))
   const [showSearchHistory, setShowSearchHistory] = useState(false)
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   const favorites = useNetworkFavoriteStore(s => s.favorites)
   const favoritesFilterOn = useNetworkFavoriteStore(s => s.favoritesFilterOn)
   const setFavoritesFilterOn = useNetworkFavoriteStore(s => s.setFavoritesFilterOn)
@@ -1017,11 +1018,11 @@ export function NetworkRequestTable({
             <span
               key={pattern}
               className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-foreground dark:bg-white/10 dark:text-white"
-              style={theme === 'dark' ? { color: '#ffffff', WebkitTextFillColor: '#ffffff' } : undefined}
+              style={isDarkTheme(mode) ? { color: '#ffffff', WebkitTextFillColor: '#ffffff' } : undefined}
               title={pattern}
             >
               <span className="min-w-0 truncate whitespace-nowrap">{pattern}</span>
-              <button
+              <button data-button-id="delete-regex" data-button-label="删除此正则"
                 type="button"
                 className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted dark:text-white/60 dark:hover:text-white dark:hover:bg-white/15"
                 title="删除此正则"
@@ -1057,7 +1058,7 @@ export function NetworkRequestTable({
             placeholder={urlExtractPatterns.length === 0 ? '正则提取 回车添加' : '添加…'}
             // WebView 下 input 字色常被系统样式盖掉；暗黑强制白色
             style={
-              theme === 'dark'
+              isDarkTheme(mode)
                 ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                 : undefined
             }
@@ -1068,7 +1069,7 @@ export function NetworkRequestTable({
             aria-autocomplete="list"
           />
           {(urlExtractPatterns.length > 0 || urlExtractDraft.length > 0) && (
-            <button
+            <button data-button-id="clear-all-regex" data-button-label="清除全部正则"
               type="button"
               className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground/50 hover:text-foreground hover:bg-muted"
               title="清除全部正则"
@@ -1099,7 +1100,7 @@ export function NetworkRequestTable({
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-popover-foreground">
                     {item}
                   </span>
-                  <button
+                  <button data-button-id="delete-history" data-button-label="删除此历史"
                     type="button"
                     className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/40 hover:bg-destructive/10 hover:text-destructive"
                     title="删除此历史"
@@ -1125,7 +1126,7 @@ export function NetworkRequestTable({
 
   const headerActions = (
     <div className="flex items-center gap-2 shrink-0 ml-auto">
-      <Button
+      <Button data-button-id="filter-favorites" data-button-label="仅显示收藏"
         type="button"
         variant="ghost"
         size="icon"
@@ -1137,7 +1138,7 @@ export function NetworkRequestTable({
         <ListFilter className={cn('h-3.5 w-3.5', favoritesFilterOn && 'text-amber-500')} />
       </Button>
       {onClearAll && (
-        <Button
+        <Button data-button-id="clear-all-requests" data-button-label="清空全部请求"
           type="button"
           variant="ghost"
           size="icon"
@@ -1155,7 +1156,7 @@ export function NetworkRequestTable({
         <label htmlFor="auto-scroll" className="text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">自动滚动</label>
       </div>
       {onCollapsePanel && (
-        <Button
+        <Button data-button-id="collapse-list" data-button-label="折叠列表"
           type="button"
           variant="ghost"
           size="icon"
@@ -1208,7 +1209,7 @@ export function NetworkRequestTable({
                 }}
                 placeholder={isRegexMode ? '正则搜索 URL / Header / Body' : '搜索 URL / Header / Body（空格或逗号分隔）'}
                 style={
-                  theme === 'dark'
+                  isDarkTheme(mode)
                     ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                     : undefined
                 }
@@ -1216,7 +1217,7 @@ export function NetworkRequestTable({
               />
               <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                 {searchQuery && (
-                  <button
+                  <button data-button-id="clear-search" data-button-label="清空搜索"
                     type="button"
                     onClick={() => onSearchQueryChange('')}
                     className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1226,7 +1227,7 @@ export function NetworkRequestTable({
                     <X className="h-3 w-3" />
                   </button>
                 )}
-                <button
+                <button data-button-id="regex-mode" data-button-label="正则匹配"
                   type="button"
                   onClick={() => onIsRegexModeChange?.(!isRegexMode)}
                   className={cn(
@@ -1241,7 +1242,7 @@ export function NetworkRequestTable({
                 >
                   <Regex className="h-3 w-3" />
                 </button>
-                <button
+                <button data-button-id="filter-matches" data-button-label="仅显示匹配项"
                   type="button"
                   onClick={() => onIsFilterModeChange?.(!isFilterMode)}
                   className={cn(
@@ -1256,7 +1257,7 @@ export function NetworkRequestTable({
                 >
                   <Filter className="h-3 w-3" />
                 </button>
-                <button
+                <button data-button-id="filter-favorites" data-button-label="仅显示收藏"
                   type="button"
                   onClick={() => setFavoritesFilterOn(!favoritesFilterOn)}
                   className={cn(
@@ -1287,7 +1288,7 @@ export function NetworkRequestTable({
 
             {/* URL 正则提取 Popover */}
             <div ref={urlExtractPopoverRef} className="relative shrink-0">
-              <Button
+              <Button data-button-id="config-url-extract" data-button-label="配置 URL 展示名正则提取（不影响右侧完整详情）"
                 type="button"
                 variant={urlExtractPatterns.length > 0 ? 'secondary' : 'ghost'}
                 size="sm"
@@ -1311,7 +1312,7 @@ export function NetworkRequestTable({
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-medium text-popover-foreground">URL 展示名正则提取</span>
                     {urlExtractPatterns.length > 0 && (
-                      <button
+                      <button data-button-id="clear-all" data-button-label="清除全部"
                         type="button"
                         className="text-xs text-muted-foreground hover:text-foreground"
                         onClick={clearUrlExtractPatterns}
@@ -1335,7 +1336,7 @@ export function NetworkRequestTable({
                       }}
                       placeholder="输入正则后回车添加，如 _m=([^&]+)"
                       style={
-                        theme === 'dark'
+                        isDarkTheme(mode)
                           ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                           : undefined
                       }
@@ -1344,7 +1345,7 @@ export function NetworkRequestTable({
                         urlExtractDraftInvalid ? 'border-red-500' : 'border-input focus:border-ring'
                       )}
                     />
-                    <Button
+                    <Button data-button-id="add" data-button-label="添加"
                       type="button"
                       size="sm"
                       variant="secondary"
@@ -1367,7 +1368,7 @@ export function NetworkRequestTable({
                           title={pattern}
                         >
                           <span className="truncate">{pattern}</span>
-                          <button
+                          <button data-button-id="delete-regex" data-button-label="删除此正则"
                             type="button"
                             className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
                             onClick={() => removeUrlExtractPattern(pattern)}
@@ -1391,7 +1392,7 @@ export function NetworkRequestTable({
                           >
                             <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />
                             <span className="min-w-0 flex-1 truncate font-mono text-xs">{item}</span>
-                            <button
+                            <button data-button-id="delete-history" data-button-label="删除此历史"
                               type="button"
                               className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/50 hover:text-destructive"
                               onClick={(e) => {
@@ -1411,7 +1412,7 @@ export function NetworkRequestTable({
               )}
             </div>
 
-            <Button
+            <Button data-button-id="auto-scroll" data-button-label="自动滚动"
               type="button"
               variant={autoScrollEnabled ? 'secondary' : 'ghost'}
               size="icon"
@@ -1425,7 +1426,7 @@ export function NetworkRequestTable({
             </Button>
 
             {onClearAll && (
-              <Button
+              <Button data-button-id="clear-all-requests" data-button-label="清空全部请求"
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -1440,7 +1441,7 @@ export function NetworkRequestTable({
             )}
 
             {onCollapsePanel && (
-              <Button
+              <Button data-button-id="collapse-list" data-button-label="折叠列表"
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -1477,7 +1478,7 @@ export function NetworkRequestTable({
                 </span>
                 <div className="flex items-center gap-1">
                   {onExportSelected && (
-                    <Button
+                    <Button data-button-id="export" data-button-label="导出"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -1489,7 +1490,7 @@ export function NetworkRequestTable({
                     </Button>
                   )}
                   {onDeleteSelected && (
-                    <Button
+                    <Button data-button-id="delete" data-button-label="删除"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -1501,7 +1502,7 @@ export function NetworkRequestTable({
                     </Button>
                   )}
                   {onClearSelection && (
-                    <Button
+                    <Button data-button-id="cancel" data-button-label="取消"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -1520,7 +1521,7 @@ export function NetworkRequestTable({
                   <RollingUrlCount value={urlCount} />
                 </span>
                 {urlExtractPatterns.length > 0 && (
-                  <button
+                  <button data-button-id="url-extract-rules" data-button-label="已启用 条 URL 提取规则"
                     type="button"
                     className="truncate text-xs text-primary/80 hover:text-primary"
                     onClick={() => setUrlExtractOpen(true)}

@@ -34,6 +34,7 @@ import {
 } from '@/components/network/CollapsibleSplitPane'
 import { TrackLogJsonView } from '@/components/track-log/TrackLogJsonView'
 import { useDeviceStore } from '@/store/deviceStore'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import { useTrackLogFavoriteStore } from '@/store/trackLogFavoriteStore'
 import { useTrackLogStore } from '@/store/trackLogStore'
@@ -182,7 +183,7 @@ class TrackLogErrorBoundary extends Component<
       return (
         <div className="p-6 h-full flex flex-col items-center justify-center gap-3">
           <p className="text-sm text-destructive">数据埋点页出错：{this.state.error.message}</p>
-          <Button
+          <Button data-button-id="reload" data-button-label="重新加载"
             size="sm"
             onClick={() => {
               this.setState({ error: null })
@@ -203,8 +204,8 @@ function TrackLogListPanel({
 }: {
   controls: SplitPaneControls
 }): React.JSX.Element {
-  const theme = useThemeStore((s) => s.theme)
-  const isDark = theme === 'dark'
+  const mode = useThemeStore((s) => s.mode)
+  const isDark = isDarkTheme(mode)
   const events = useTrackLogStore((s) => s.events)
   const selectedId = useTrackLogStore((s) => s.selectedId)
   const status = useTrackLogStore((s) => s.status)
@@ -361,7 +362,7 @@ function TrackLogListPanel({
                   title={tag}
                 >
                   <span className="min-w-0 truncate whitespace-nowrap">{tag}</span>
-                  <button
+                  <button data-button-id="delete-keyword" data-button-label="删除此关键词"
                     type="button"
                     className="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted dark:text-white/50 dark:hover:text-white dark:hover:bg-white/15"
                     title="删除此关键词"
@@ -400,7 +401,7 @@ function TrackLogListPanel({
                 aria-autocomplete="list"
               />
               {(filterTags.length > 0 || draft.length > 0) && (
-                <button
+                <button data-button-id="clear-keywords" data-button-label="清除全部关键词"
                   type="button"
                   className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground/50 hover:text-foreground hover:bg-muted dark:text-white/40 dark:hover:text-white"
                   title="清除全部关键词（历史保留）"
@@ -432,7 +433,7 @@ function TrackLogListPanel({
                       <span className="min-w-0 flex-1 truncate font-mono text-xs text-popover-foreground">
                         {item}
                       </span>
-                      <button
+                      <button data-button-id="delete-history" data-button-label="删除此历史"
                         type="button"
                         className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/40 hover:bg-destructive/10 hover:text-destructive"
                         title="删除此历史"
@@ -452,7 +453,7 @@ function TrackLogListPanel({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button
+            <Button data-button-id="filter-favorites" data-button-label="仅显示收藏"
               type="button"
               variant="ghost"
               size="icon"
@@ -463,7 +464,7 @@ function TrackLogListPanel({
             >
               <ListFilter className={cn('h-3.5 w-3.5', favoritesFilterOn && 'text-amber-500')} />
             </Button>
-            <Button
+            <Button data-button-id="clear-track-logs" data-button-label="清空全部埋点"
               type="button"
               variant="ghost"
               size="icon"
@@ -493,7 +494,7 @@ function TrackLogListPanel({
                 自动滚动
               </label>
             </div>
-            <Button
+            <Button data-button-id="collapse-list" data-button-label="折叠列表"
               type="button"
               variant="ghost"
               size="icon"
@@ -580,7 +581,7 @@ function TrackLogListPanel({
                             {formatTime(row.timestamp)}
                           </div>
                         </div>
-                        <button
+                        <button data-button-id={fav ? 'unfavorite' : 'favorite'} data-button-label={fav ? '取消收藏' : '收藏'}
                           type="button"
                           className={cn(
                             'shrink-0 mt-0.5 p-0.5 transition-opacity hover:text-amber-500',
@@ -659,7 +660,7 @@ function TrackLogDetailPanel({
           {selected ? selected.event : '埋点详情'}
         </span>
         {selected && (
-          <Button
+          <Button data-button-id={isFav ? 'unfavorite' : 'favorite'} data-button-label={isFav ? '取消收藏' : '收藏'}
             type="button"
             variant="ghost"
             size="icon"
@@ -671,7 +672,7 @@ function TrackLogDetailPanel({
             <Star className={cn('h-3.5 w-3.5', isFav && 'fill-amber-500 text-amber-500')} />
           </Button>
         )}
-        <Button
+        <Button data-button-id="collapse-detail" data-button-label="折叠详情"
           type="button"
           variant="ghost"
           size="icon"
@@ -866,11 +867,11 @@ function TrackLogPageInner(): React.JSX.Element {
             />
           </div>
           {deviceMismatch && (
-            <Button size="sm" className="h-9" variant="outline" disabled={busy} onClick={() => void handleRebind()}>
+            <Button data-button-id="rebind-device" data-button-label="改绑到当前设备" size="sm" className="h-9" variant="outline" disabled={busy} onClick={() => void handleRebind()}>
               改绑到当前设备
             </Button>
           )}
-          <Button
+          <Button data-button-id={status.running ? 'stop-listen' : 'start-listen'} data-button-label={status.running ? '停止监听' : '开始监听'}
             size="sm"
             className="h-9 gap-1.5"
             variant={status.running ? 'destructive' : 'default'}

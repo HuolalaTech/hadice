@@ -23,6 +23,7 @@ import {
 import { readPreferredDeviceKeyFromSearch } from '@/lib/device-selection'
 import { captureEvent } from '@/lib/posthog'
 import { getMenuLabel } from '@/constants/menu'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import {
   DeviceOverviewPage,
@@ -59,6 +60,8 @@ function ErrorFallback({ error, resetError }: { error: unknown; resetError: () =
           {(error instanceof Error ? error.message : '未知错误')}
         </p>
         <button
+          data-button-id="reload"
+          data-button-label="重新加载"
           onClick={() => {
             resetError()
             window.location.reload()
@@ -147,7 +150,9 @@ function renderPage(
   }
   return (
     <PageProvider value={{ menuId, standalone, onNavigateTo }}>
-      {page}
+      <div data-track-menu={menuId} className="contents">
+        {page}
+      </div>
     </PageProvider>
   )
 }
@@ -183,7 +188,7 @@ function App(): React.JSX.Element {
   const setPreferredConnectKey = useDeviceStore((s) => s.setPreferredConnectKey)
   const applyRemoteDeviceKey = useDeviceStore((s) => s.applyRemoteDeviceKey)
   const selectedDevice = useDeviceStore((s) => s.selectedDevice)
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   // 终端页 keep-alive：首次进入后常驻，切走不卸载，避免 PTY/历史被清掉
   const [shellKeptAlive, setShellKeptAlive] = useState(false)
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
@@ -375,7 +380,7 @@ function App(): React.JSX.Element {
       return (
         <div className="h-screen w-screen overflow-hidden bg-transparent text-foreground">
           {renderPage(page, true)}
-          <Toaster position="top-center" theme={theme} />
+          <Toaster position="top-center" theme={isDarkTheme(mode) ? 'dark' : 'light'} />
         </div>
       )
     }
@@ -386,7 +391,7 @@ function App(): React.JSX.Element {
           {renderPage(page, true)}
         </main>
         <Footer />
-        <Toaster position="top-center" theme={theme} />
+        <Toaster position="top-center" theme={isDarkTheme(mode) ? 'dark' : 'light'} />
       </div>
     )
   }
@@ -421,7 +426,9 @@ function App(): React.JSX.Element {
                   onNavigateTo: setActiveMenu
                 }}
               >
-                <HdcShellPage visible={activeMenu === 'hdc-shell'} />
+                <div data-track-menu="hdc-shell" className="contents">
+                  <HdcShellPage visible={activeMenu === 'hdc-shell'} />
+                </div>
               </PageProvider>
             </div>
           )}
@@ -433,7 +440,7 @@ function App(): React.JSX.Element {
       <Footer />
       
       {/* Toast通知 */}
-      <Toaster position="top-center" theme={theme} />
+      <Toaster position="top-center" theme={isDarkTheme(mode) ? 'dark' : 'light'} />
 
       {/* 更新提示对话框 */}
       {updateInfo && (

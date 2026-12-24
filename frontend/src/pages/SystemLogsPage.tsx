@@ -95,7 +95,7 @@ const LogLevelMultiSelect: React.FC<LogLevelMultiSelectProps> = ({
 
   return (
     <div className="relative w-full">
-      <Button
+      <Button data-button-id="select-log-levels" data-button-label="选择日志级别"
         variant="outline"
         onClick={() => setIsOpen(!isOpen)}
         className="w-full justify-between h-9 px-3"
@@ -182,7 +182,7 @@ export function SystemLogsPage(): React.JSX.Element {
   // ── Terminal refs ──────────────────────────────────────────────────────────
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstanceRef = useRef<Terminal | null>(null)
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
 
   // 级别走前端过滤（不重启 hilog）；PID 仍走后端（会重启流）
   const backendFilters = useMemo(() => {
@@ -251,7 +251,7 @@ export function SystemLogsPage(): React.JSX.Element {
       if (!isTerminalHostReady(host)) return
 
       terminal = new Terminal({
-        theme: getTerminalTheme(useThemeStore.getState().theme),
+        theme: getTerminalTheme(useThemeStore.getState().mode),
         fontFamily: MONO_FONT_FAMILY,
         fontSize: 12,
         lineHeight: 1.25,
@@ -297,9 +297,9 @@ export function SystemLogsPage(): React.JSX.Element {
 
   useEffect(() => {
     if (terminalInstanceRef.current) {
-      terminalInstanceRef.current.options.theme = getTerminalTheme(theme)
+      terminalInstanceRef.current.options.theme = getTerminalTheme(mode)
     }
-  }, [theme])
+  }, [mode])
 
   // ── Auto-start stream when device is connected ──────────────────────────────
   const isMountedRef = useRef(true)
@@ -470,7 +470,7 @@ export function SystemLogsPage(): React.JSX.Element {
         </h1>
         <div className="flex items-center gap-2">
           <LogViewToggle />
-          <Button
+          <Button data-button-id={isPaused ? 'resume' : 'pause'} data-button-label={isPaused ? '继续' : '暂停'}
             key={isPaused ? 'paused' : 'playing'}
             variant={isPaused ? 'default' : 'outline'}
             size="sm"
@@ -480,11 +480,11 @@ export function SystemLogsPage(): React.JSX.Element {
             {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
             {isPaused ? '继续' : '暂停'}
           </Button>
-          <Button variant="outline" size="sm" onClick={handleClear} className="gap-2">
+          <Button data-button-id="clear" data-button-label="清空" variant="outline" size="sm" onClick={handleClear} className="gap-2">
             <Trash2 className="h-4 w-4" />
             清空
           </Button>
-          <Button
+          <Button data-button-id="auto-scroll" data-button-label="自动滚动"
             variant={autoScroll ? 'default' : 'outline'}
             size="sm"
             onClick={() => setAutoScroll(!autoScroll)}
@@ -563,7 +563,7 @@ export function SystemLogsPage(): React.JSX.Element {
 
           <SuppressionRuleManager platform={platform} />
 
-          <Button variant="outline" size="default" onClick={handleSave} className="gap-1.5">
+          <Button data-button-id="save-logs" data-button-label="保存日志" variant="outline" size="default" onClick={handleSave} className="gap-1.5">
             <Download className="h-3.5 w-3.5" />
             保存日志
           </Button>

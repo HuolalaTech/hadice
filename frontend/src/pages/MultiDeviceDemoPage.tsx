@@ -110,7 +110,7 @@ function DemoTile({
           </p>
         </div>
         {!isStreaming ? (
-          <Button
+          <Button data-button-id="start-mirror" data-button-label="投屏"
             size="sm"
             onClick={() => void handleStartStreaming()}
             disabled={isStreamingLoading}
@@ -120,7 +120,7 @@ function DemoTile({
             {isStreamingLoading ? '连接中' : '投屏'}
           </Button>
         ) : (
-          <Button
+          <Button data-button-id="stop-mirror" data-button-label="停止"
             size="sm"
             variant="destructive"
             onClick={() => void handleStopStreaming()}
@@ -188,7 +188,7 @@ export function MultiDeviceDemoPage(): React.JSX.Element {
     void refreshDevices()
   }, [isRefreshing, refreshDevices])
   const refreshButton = (
-    <Button
+    <Button data-button-id="refresh-devices" data-button-label="刷新设备"
       variant="outline"
       size="icon"
       onClick={handleRefreshDevices}
@@ -265,7 +265,7 @@ export function MultiDeviceDemoPage(): React.JSX.Element {
             已选 {selectedKeys.length}/{MAX_DEMO_DEVICES} · 鸿蒙/安卓可混投，每台可点
           </p>
           {refreshButton}
-          <Button
+          <Button data-button-id={pickerOpen ? 'collapse-devices' : 'expand-devices'} data-button-label={pickerOpen ? '收起设备' : '展开设备'}
             variant="outline"
             size="sm"
             onClick={() => setPickerOpen((open) => !open)}
@@ -275,7 +275,7 @@ export function MultiDeviceDemoPage(): React.JSX.Element {
             {pickerOpen ? '收起设备' : '展开设备'}
           </Button>
           {!demoActive ? (
-            <Button
+            <Button data-button-id="start-demo" data-button-label="开始演示"
               onClick={() => setDemoActive(true)}
               disabled={selectedDevices.length === 0}
               className="gap-2"
@@ -284,7 +284,7 @@ export function MultiDeviceDemoPage(): React.JSX.Element {
               开始演示
             </Button>
           ) : (
-            <Button variant="destructive" onClick={() => setDemoActive(false)} className="gap-2">
+            <Button data-button-id="stop-demo" data-button-label="结束演示" variant="destructive" onClick={() => setDemoActive(false)} className="gap-2">
               <Square className="h-4 w-4" />
               结束演示
             </Button>

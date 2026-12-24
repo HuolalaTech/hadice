@@ -106,7 +106,7 @@ export function ScreenshotGallery({
     <Card className="h-full flex-1 min-h-0 flex flex-col overflow-hidden">
       {onCollapsePanel ? (
         <div className="flex h-8 shrink-0 items-center justify-end px-2">
-          <Button
+          <Button data-button-id="collapse-gallery" data-button-label="折叠截图画廊"
             type="button"
             variant="ghost"
             size="icon"

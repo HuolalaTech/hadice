@@ -224,7 +224,7 @@ export function FileTransferPage(): React.JSX.Element {
             onCollapsePanel={controls.collapseLeft}
             collapseSide="left"
             actionButton={
-              <Button
+              <Button data-button-id="pull-file" data-button-label="拉取到本地"
                 variant={deviceBrowser.selectedFiles.size > 0 ? 'default' : 'outline'}
                 size="sm"
                 onClick={handlePullToLocal}
@@ -263,7 +263,7 @@ export function FileTransferPage(): React.JSX.Element {
             onCollapsePanel={controls.collapseRight}
             collapseSide="right"
             actionButton={
-              <Button
+              <Button data-button-id="push-file" data-button-label="推送到设备"
                 variant={localBrowser.selectedFiles.size > 0 ? 'default' : 'outline'}
                 size="sm"
                 onClick={handlePushToDevice}

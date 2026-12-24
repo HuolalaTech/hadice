@@ -206,7 +206,7 @@ export function PerformanceMonitorPage(): React.JSX.Element {
           </Select>
 
           {/* 暂停/继续 */}
-          <Button
+          <Button data-button-id={isPaused ? 'resume' : 'pause'} data-button-label={isPaused ? '继续' : '暂停'}
             variant={isPaused ? 'default' : 'outline'}
             size="sm"
             onClick={() => setIsPaused(!isPaused)}
@@ -226,7 +226,7 @@ export function PerformanceMonitorPage(): React.JSX.Element {
           </Button>
 
           {/* 导出 */}
-          <Button
+          <Button data-button-id="export-csv" data-button-label="导出 CSV"
             variant="outline"
             size="sm"
             onClick={handleExportCSV}

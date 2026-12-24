@@ -185,7 +185,7 @@ export function CollapsibleSplitPane({
             pointerEvents: leftCollapsed ? 'auto' : 'none',
           }}
         >
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title={leftExpandTitle} onClick={expandAll}>
+          <Button data-button-id="expand-left" data-button-label={leftExpandTitle} type="button" size="icon" variant="ghost" className="h-7 w-7" title={leftExpandTitle} onClick={expandAll}>
             <PanelLeftOpen className="h-4 w-4" />
           </Button>
         </div>
@@ -258,7 +258,7 @@ export function CollapsibleSplitPane({
             pointerEvents: rightCollapsed ? 'auto' : 'none',
           }}
         >
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title={rightExpandTitle} onClick={expandAll}>
+          <Button data-button-id="expand-right" data-button-label={rightExpandTitle} type="button" size="icon" variant="ghost" className="h-7 w-7" title={rightExpandTitle} onClick={expandAll}>
             <PanelRightOpen className="h-4 w-4" />
           </Button>
         </div>

@@ -122,7 +122,7 @@ export function AIAutomationPage(): React.JSX.Element {
         <div className="flex items-center gap-2">
           {/* 投屏按钮 */}
           {!isStreaming ? (
-            <Button 
+            <Button data-button-id="start-mirror" data-button-label="投屏" 
               onClick={toggleStreaming} 
               disabled={isStreamingLoading}
               className="gap-1.5"
@@ -131,7 +131,7 @@ export function AIAutomationPage(): React.JSX.Element {
               {isStreamingLoading ? '连接中...' : '投屏'}
             </Button>
           ) : (
-            <Button 
+            <Button data-button-id="stop-mirror" data-button-label="停止" 
               onClick={toggleStreaming} 
               disabled={isStreamingLoading}
               variant="destructive"
@@ -143,7 +143,7 @@ export function AIAutomationPage(): React.JSX.Element {
           )}
 
           {/* 截屏按钮 */}
-          <Button onClick={handleCapture} disabled={isCapturing} className="gap-2">
+          <Button data-button-id="capture" data-button-label="截屏" onClick={handleCapture} disabled={isCapturing} className="gap-2">
             {isCapturing ? (
               <>
                 <RefreshCw className="h-4 w-4 animate-spin" />
@@ -159,7 +159,7 @@ export function AIAutomationPage(): React.JSX.Element {
 
           {/* 录屏按钮 */}
           {isRecording ? (
-            <Button
+            <Button data-button-id="record" data-button-label="录屏"
               variant="destructive"
               onClick={handleStopRecord}
               disabled={!recordingFileName}
@@ -169,14 +169,14 @@ export function AIAutomationPage(): React.JSX.Element {
               录屏
             </Button>
           ) : (
-            <Button variant="outline" onClick={handleStartRecord} disabled={isCapturing} className="gap-2">
+            <Button data-button-id="record" data-button-label="录屏" variant="outline" onClick={handleStartRecord} disabled={isCapturing} className="gap-2">
               <Video className="h-4 w-4" />
               录屏
             </Button>
           )}
 
           {/* 设置按钮 */}
-          <Button
+          <Button data-button-id="open-config" data-button-label="配置" title="配置" aria-label="配置"
             variant="outline"
             size="icon"
             onClick={() => {

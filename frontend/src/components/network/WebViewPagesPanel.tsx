@@ -295,7 +295,7 @@ export function WebViewPagesPanel({
             className="h-8 pl-8 pr-7 text-xs"
           />
           {filter && (
-            <button
+            <button data-button-id="clear-search" data-button-label="清空搜索"
               type="button"
               onClick={() => setFilter('')}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -340,7 +340,7 @@ export function WebViewPagesPanel({
           {loading && pages.length === 0 && (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
           )}
-          <Button
+          <Button data-button-id={autoRefresh ? 'pause-auto-scan' : 'start-auto-scan'} data-button-label={autoRefresh ? '暂停自动扫描' : '开启自动扫描'}
             variant={autoRefresh ? 'secondary' : 'outline'}
             size="sm"
             className="h-8 gap-1.5 px-2.5"
@@ -350,7 +350,7 @@ export function WebViewPagesPanel({
             {autoRefresh ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             <span className="text-xs">{autoRefresh ? '自动扫描中' : '已暂停'}</span>
           </Button>
-          <Button
+          <Button data-button-id="refresh-now" data-button-label="立即刷新"
             variant="ghost"
             size="sm"
             className="h-8 w-8 p-0"
@@ -365,7 +365,7 @@ export function WebViewPagesPanel({
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </Button>
-          <Button
+          <Button data-button-id="clear-webview-pages" data-button-label="清空网页记录"
             variant="ghost"
             size="sm"
             className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
@@ -431,7 +431,7 @@ export function WebViewPagesPanel({
                           active ? 'opacity-100' : 'opacity-60 group-hover:opacity-100'
                         }`}
                       >
-                        <Button
+                        <Button data-button-id="copy-url" data-button-label="复制 URL"
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7"
@@ -444,7 +444,7 @@ export function WebViewPagesPanel({
                         >
                           <Copy className="h-3.5 w-3.5" />
                         </Button>
-                        <Button
+                        <Button data-button-id="open-web-peek" data-button-label="网页看看（应用内打开）"
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7"
@@ -457,7 +457,7 @@ export function WebViewPagesPanel({
                         >
                           <Globe className="h-3.5 w-3.5" />
                         </Button>
-                        <Button
+                        <Button data-button-id="open-system-browser" data-button-label="用系统浏览器打开"
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7"

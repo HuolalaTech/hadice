@@ -48,7 +48,7 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): React.JSX.E
             <img src={logoIcon} alt="Logo" className="h-6 w-6 rounded" />
             Hadice 帮助
           </DialogTitle>
-          <Button
+          <Button data-button-id="close" data-button-label="关闭" title="关闭" aria-label="关闭"
             variant="ghost"
             size="icon"
             className="h-8 w-8"
@@ -126,7 +126,7 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): React.JSX.E
                   <div className="flex items-center gap-2">
                     <FileText className="h-4 w-4 text-muted-foreground" />
                     <span className="text-muted-foreground">在线文档：</span>
-                    <button
+                    <button data-button-id="open-docs" data-button-label="文档"
                       type="button"
                       onClick={handleOpenOnlineDocs}
                       onMouseDown={(e) => e.stopPropagation()}

@@ -30,7 +30,7 @@ export function ControlButtons({
   return (
     <div className="flex flex-col gap-1 flex-shrink-0">
       {onCollapsePanel ? (
-        <Button
+        <Button data-button-id="collapse-mirror" data-button-label="折叠投屏"
           type="button"
           variant="outline"
           size="icon"
@@ -42,7 +42,7 @@ export function ControlButtons({
           <PanelLeftClose className="h-5 w-5" />
         </Button>
       ) : null}
-      <Button
+      <Button data-button-id="back" data-button-label="返回"
         variant="outline"
         size="icon"
         onClick={() => onAction('back')}
@@ -53,7 +53,7 @@ export function ControlButtons({
         <ArrowLeft className="h-5 w-5" />
       </Button>
 
-      <Button
+      <Button data-button-id="home" data-button-label="Home"
         variant="outline"
         size="icon"
         onClick={() => onAction('home')}
@@ -64,7 +64,7 @@ export function ControlButtons({
         <Home className="h-5 w-5" />
       </Button>
 
-      <Button
+      <Button data-button-id="volume-up" data-button-label="音量+"
         variant="outline"
         size="icon"
         onClick={() => onAction('volumeUp')}
@@ -75,7 +75,7 @@ export function ControlButtons({
         <Volume2 className="h-5 w-5" />
       </Button>
 
-      <Button
+      <Button data-button-id="volume-down" data-button-label="音量-"
         variant="outline"
         size="icon"
         onClick={() => onAction('volumeDown')}
@@ -86,7 +86,7 @@ export function ControlButtons({
         <Volume1 className="h-5 w-5" />
       </Button>
 
-      <Button
+      <Button data-button-id="power" data-button-label="电源键"
         variant="outline"
         size="icon"
         onClick={() => onAction('power')}
@@ -97,7 +97,7 @@ export function ControlButtons({
         <Power className="h-5 w-5" />
       </Button>
 
-      <Button
+      <Button data-button-id="rotate-ccw" data-button-label="逆时针旋转屏幕"
         variant="outline"
         size="icon"
         onClick={onRotate}

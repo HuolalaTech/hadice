@@ -62,7 +62,7 @@ export function TransferQueue({
                     </div>
                     {/* 目标路径 - 如果是拉取操作，显示为超链接 */}
                     {task.direction === 'pull' ? (
-                      <button
+                      <button data-button-id="open-in-system" data-button-label="在系统中打开"
                         onClick={() => {
                           if (isHdcAvailable()) {
                             window.hdc.openFileInSystem(task.targetPath)
@@ -112,7 +112,7 @@ export function TransferQueue({
                     {task.status === 'pending' && (
                       <div className="h-4 w-4 rounded-full bg-muted-foreground/20 flex-shrink-0" />
                     )}
-                    <Button
+                    <Button data-button-id="remove-task" data-button-label="移除任务" title="移除任务" aria-label="移除任务"
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"

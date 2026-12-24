@@ -17,7 +17,7 @@ export function AppStatsCards({
 }): React.JSX.Element {
   return (
     <div className="flex items-center gap-2 ml-auto">
-      <Button
+      <Button data-button-id="filter-all" data-button-label="全部"
         variant="outline"
         size="sm"
         onClick={() => onFilterChange('all')}
@@ -27,7 +27,7 @@ export function AppStatsCards({
         <span className="text-xs text-muted-foreground">全部</span>
         <span className="font-mono font-bold">{stats.total}</span>
       </Button>
-      <Button
+      <Button data-button-id="filter-system" data-button-label="系统"
         variant="outline"
         size="sm"
         onClick={() => onFilterChange('system')}
@@ -37,7 +37,7 @@ export function AppStatsCards({
         <span className="text-xs text-muted-foreground">系统</span>
         <span className="font-mono font-bold">{stats.system}</span>
       </Button>
-      <Button
+      <Button data-button-id="filter-third-party" data-button-label="第三方"
         variant="outline"
         size="sm"
         onClick={() => onFilterChange('thirdParty')}
@@ -47,7 +47,7 @@ export function AppStatsCards({
         <span className="text-xs text-muted-foreground">第三方</span>
         <span className="font-mono font-bold">{stats.thirdParty}</span>
       </Button>
-      <Button
+      <Button data-button-id="filter-running" data-button-label="运行中"
         variant="outline"
         size="sm"
         onClick={() => onFilterChange('running')}

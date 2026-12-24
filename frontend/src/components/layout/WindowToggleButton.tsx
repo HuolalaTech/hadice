@@ -119,7 +119,7 @@ export function WindowToggleButton(): React.JSX.Element | null {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <button data-button-id={showBackToMain ? 'show-in-main' : 'open-standalone'} data-button-label={showBackToMain ? '在主窗口显示' : '在独立窗口打开'} title={showBackToMain ? '在主窗口显示' : '在独立窗口打开'} aria-label={showBackToMain ? '在主窗口显示' : '在独立窗口打开'}
             onClick={showBackToMain ? handleClosePanel : handleOpenInPanel}
             className={cn(
               'p-1.5 rounded-md transition-colors',

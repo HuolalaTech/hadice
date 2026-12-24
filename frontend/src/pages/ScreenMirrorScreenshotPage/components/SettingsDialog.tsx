@@ -140,7 +140,7 @@ export function SettingsDialog({
                 className="flex-1 font-mono text-sm"
                 placeholder="选择保存路径..."
               />
-              <Button variant="outline" onClick={handleSelectSavePath} className="flex-shrink-0">
+              <Button data-button-id="select-save-path" data-button-label="选择保存路径" title="选择保存路径" aria-label="选择保存路径" variant="outline" onClick={handleSelectSavePath} className="flex-shrink-0">
                 <Edit className="h-4 w-4" />
               </Button>
             </div>
@@ -154,7 +154,7 @@ export function SettingsDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button data-button-id="close" data-button-label="关闭" variant="outline" onClick={() => onOpenChange(false)}>
             关闭
           </Button>
         </DialogFooter>

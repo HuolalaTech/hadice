@@ -47,7 +47,7 @@ function copyText(text: string): void {
   else fallback()
 }
 function CopyBtn({ text }: { text: string }): React.JSX.Element {
-  return <Button size="icon" variant="outline" title="复制" className="h-6 w-6 shrink-0 self-center" onClick={() => copyText(text)}><Copy className="h-3 w-3" /></Button>
+  return <Button data-button-id="copy" data-button-label="复制" size="icon" variant="outline" title="复制" className="h-6 w-6 shrink-0 self-center" onClick={() => copyText(text)}><Copy className="h-3 w-3" /></Button>
 }
 function XInput(props: React.ComponentProps<typeof Input>): React.JSX.Element {
   const { value, onChange, className, ...rest } = props
@@ -55,7 +55,7 @@ function XInput(props: React.ComponentProps<typeof Input>): React.JSX.Element {
   return (
     <div className={cn('relative', className)}>
       <Input {...rest} value={value} onChange={onChange} className="w-full pr-7" />
-      {show && onChange && <button type="button" title="清除" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-40 transition-opacity hover:opacity-100" onClick={() => onChange({ target: { value: '' } } as React.ChangeEvent<HTMLInputElement>)}><X className="h-3.5 w-3.5" /></button>}
+      {show && onChange && <button data-button-id="clear" data-button-label="清除" type="button" title="清除" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-40 transition-opacity hover:opacity-100" onClick={() => onChange({ target: { value: '' } } as React.ChangeEvent<HTMLInputElement>)}><X className="h-3.5 w-3.5" /></button>}
     </div>
   )
 }
@@ -65,7 +65,7 @@ function XTextarea(props: React.ComponentProps<typeof Textarea>): React.JSX.Elem
   return (
     <div className={cn('relative flex flex-col', className)}>
       <Textarea {...rest} value={value} onChange={onChange} className={cn(className, 'min-h-0 w-full flex-1 pr-7')} />
-      {show && onChange && <button type="button" title="清除" className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted-foreground opacity-40 transition-opacity hover:opacity-100" onClick={() => onChange({ target: { value: '' } } as React.ChangeEvent<HTMLTextAreaElement>)}><X className="h-3.5 w-3.5" /></button>}
+      {show && onChange && <button data-button-id="clear" data-button-label="清除" type="button" title="清除" className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted-foreground opacity-40 transition-opacity hover:opacity-100" onClick={() => onChange({ target: { value: '' } } as React.ChangeEvent<HTMLTextAreaElement>)}><X className="h-3.5 w-3.5" /></button>}
     </div>
   )
 }
@@ -74,15 +74,15 @@ function HistoryList({ title, items, onDelete, onClear, onPick, fill }: { title:
   if (!items.length) return <></>
   return (
     <div className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>
-      <div className="mb-1 flex items-center gap-2"><Label>{title}（{items.length}）</Label><Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-muted-foreground" onClick={onClear}><Trash2 className="h-3 w-3" />清空</Button></div>
+      <div className="mb-1 flex items-center gap-2"><Label>{title}（{items.length}）</Label><Button data-button-id="clear" data-button-label="清空" size="sm" variant="ghost" className="h-6 gap-1 text-xs text-muted-foreground" onClick={onClear}><Trash2 className="h-3 w-3" />清空</Button></div>
       <div className={fill ? 'min-h-0 flex-1 space-y-1 overflow-auto' : 'max-h-40 space-y-1 overflow-auto'}>
         {items.map((it, i) => (
           <div key={i} className="flex items-center gap-2 rounded border border-border px-2 py-1">
             {onPick
-              ? <button type="button" title="点击恢复" className="min-w-0 flex-1 truncate text-left font-mono text-xs hover:text-primary" onClick={() => onPick(it)}>{it}</button>
+              ? <button data-button-id="resume" data-button-label="点击恢复" type="button" title="点击恢复" className="min-w-0 flex-1 truncate text-left font-mono text-xs hover:text-primary" onClick={() => onPick(it)}>{it}</button>
               : <code className="min-w-0 flex-1 truncate font-mono text-xs">{it}</code>}
             <CopyBtn text={it} />
-            <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" title="删除" onClick={() => onDelete(i)}><X className="h-3 w-3" /></Button>
+            <Button data-button-id="delete" data-button-label="删除" size="icon" variant="ghost" className="h-6 w-6 shrink-0" title="删除" onClick={() => onDelete(i)}><X className="h-3 w-3" /></Button>
           </div>
         ))}
       </div>
@@ -125,7 +125,7 @@ function JsonNode({ name, value, signal }: { name?: string; value: unknown; sign
     return (
       <div className="group flex items-center gap-1 rounded py-0.5 pl-4 hover:bg-primary/5">
         <span>{name !== undefined && <span className="text-primary">"{name}": </span>}<span className={typeof value === 'string' ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'}>{typeof value === 'string' ? `"${value}"` : String(value)}</span></span>
-        <button type="button" title="复制该节点值" className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover:opacity-100" onClick={() => copyText(typeof value === 'string' ? value : JSON.stringify(value))}><Copy className="h-3 w-3" /></button>
+        <button data-button-id="copy-node-value" data-button-label="复制该节点值" type="button" title="复制该节点值" className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover:opacity-100" onClick={() => copyText(typeof value === 'string' ? value : JSON.stringify(value))}><Copy className="h-3 w-3" /></button>
       </div>
     )
   }
@@ -134,11 +134,11 @@ function JsonNode({ name, value, signal }: { name?: string; value: unknown; sign
   return (
     <div className="pl-4">
       <div className="group flex items-center gap-1">
-        <button type="button" className="flex items-center gap-1 py-0.5 hover:text-primary" onClick={() => setOpen(!open)}>
+        <button data-button-id={open ? 'collapse-json-node' : 'expand-json-node'} data-button-label={open ? '折叠节点' : '展开节点'} type="button" className="flex items-center gap-1 py-0.5 hover:text-primary" onClick={() => setOpen(!open)}>
           <ChevronDown className={cn('h-3 w-3 shrink-0 transition-transform duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', !open && '-rotate-90')} />
           {name !== undefined && <span className="text-primary">"{name}": </span>}<span>{bracket[0]}{!open && ` … ${entries.length} 项 ${bracket[1]}`}</span>
         </button>
-        <button type="button" title="复制该节点 JSON" className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover:opacity-100" onClick={() => copyText(JSON.stringify(value, null, 2))}><Copy className="h-3 w-3" /></button>
+        <button data-button-id="copy-node-json" data-button-label="复制该节点 JSON" type="button" title="复制该节点 JSON" className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover:opacity-100" onClick={() => copyText(JSON.stringify(value, null, 2))}><Copy className="h-3 w-3" /></button>
       </div>
       <div className={cn('grid transition-all duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}>
         <div className="min-h-0 overflow-hidden">
@@ -152,7 +152,7 @@ function JsonNode({ name, value, signal }: { name?: string; value: unknown; sign
 function JsonExpandButtons({ hasData, expanded, onExpand, onCollapse }: { hasData: boolean; expanded: boolean; onExpand: () => void; onCollapse: () => void }): React.JSX.Element {
   // 单按钮形变：已展开显示折叠图标、已折叠显示展开图标，点击后图标旋转缩放互转；无数据置灰
   return (
-    <Button size="icon" variant="outline" disabled={!hasData} title={expanded ? '全部折叠' : '全部展开'}
+    <Button data-button-id={expanded ? 'collapse-all' : 'expand-all'} data-button-label={expanded ? '全部折叠' : '全部展开'} size="icon" variant="outline" disabled={!hasData} title={expanded ? '全部折叠' : '全部展开'}
       className={cn('h-7 w-7 overflow-hidden transition-transform duration-200 hover:scale-105 active:scale-90', !hasData && 'opacity-40')} onClick={expanded ? onCollapse : onExpand}>
       <span key={expanded ? 'collapse' : 'expand'} className="icon-morph flex">
         {expanded ? <ChevronsDownUp className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}
@@ -175,11 +175,11 @@ function JsonTool(): React.JSX.Element {
   return (
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => { trackHandy('json_format'); run((v) => JSON.stringify(v, null, 2)) }}>格式化</Button>
-        <Button size="sm" variant="secondary" onClick={() => { trackHandy('json_minify'); run((v) => JSON.stringify(v)) }}>压缩</Button>
-        <Button size="sm" variant="secondary" onClick={() => { trackHandy('json_escape'); run((v) => JSON.stringify(JSON.stringify(v))) }}>转义</Button>
-        <Button size="sm" variant="secondary" onClick={() => { trackHandy('json_unescape'); try { const v: unknown = JSON.parse(input); setOutput(typeof v === 'string' ? v : JSON.stringify(v, null, 2)); setErr('') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } }}>去转义</Button>
-        <Button size="sm" variant="outline" onClick={() => { trackHandy('json_validate'); run((v) => { setErr('JSON 合法'); return JSON.stringify(v, null, 2) }) }}>校验</Button>
+        <Button data-button-id="format" data-button-label="格式化" size="sm" onClick={() => { trackHandy('json_format'); run((v) => JSON.stringify(v, null, 2)) }}>格式化</Button>
+        <Button data-button-id="minify" data-button-label="压缩" size="sm" variant="secondary" onClick={() => { trackHandy('json_minify'); run((v) => JSON.stringify(v)) }}>压缩</Button>
+        <Button data-button-id="escape" data-button-label="转义" size="sm" variant="secondary" onClick={() => { trackHandy('json_escape'); run((v) => JSON.stringify(JSON.stringify(v))) }}>转义</Button>
+        <Button data-button-id="unescape" data-button-label="去转义" size="sm" variant="secondary" onClick={() => { trackHandy('json_unescape'); try { const v: unknown = JSON.parse(input); setOutput(typeof v === 'string' ? v : JSON.stringify(v, null, 2)); setErr('') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } }}>去转义</Button>
+        <Button data-button-id="validate" data-button-label="校验" size="sm" variant="outline" onClick={() => { trackHandy('json_validate'); run((v) => { setErr('JSON 合法'); return JSON.stringify(v, null, 2) }) }}>校验</Button>
         <CopyBtn text={output || (treeValue !== undefined ? JSON.stringify(treeValue, null, 2) : '')} />
       </div>
       {err && <div className={cn('text-xs', err === 'JSON 合法' ? 'text-green-600' : 'text-red-500')}>{err}</div>}
@@ -284,17 +284,17 @@ function PostmanTool(): React.JSX.Element {
           <SelectContent>{['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
         </Select>
         <XInput className="flex-1 font-mono text-xs" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." />
-        <Button size="sm" disabled={loading} onClick={() => void send()}><Play className="mr-1 h-3 w-3" />{loading ? '发送中' : '发送'}</Button>
+        <Button data-button-id="send" data-button-label="发送" size="sm" disabled={loading} onClick={() => void send()}><Play className="mr-1 h-3 w-3" />{loading ? '发送中' : '发送'}</Button>
         <CopyBtn text={copyResp} />
-        <Button size="sm" variant={histOpen ? 'secondary' : 'outline'} className="gap-1" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}><History className="h-3.5 w-3.5" />请求历史{httpHistory.length > 0 && <Badge variant="secondary">{httpHistory.length}</Badge>}</Button>
+        <Button data-button-id="request-history" data-button-label="请求历史" size="sm" variant={histOpen ? 'secondary' : 'outline'} className="gap-1" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}><History className="h-3.5 w-3.5" />请求历史{httpHistory.length > 0 && <Badge variant="secondary">{httpHistory.length}</Badge>}</Button>
       </div>
       <div className={foldWrap(histOpen)}><div className="min-h-0 overflow-hidden">
         <div className="overflow-hidden rounded-lg border border-border">
           <div className="flex items-center justify-between bg-muted/40 px-3 py-2">
             <span className="text-xs font-medium">请求历史</span>
             <div className="flex gap-1">
-              <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" disabled={!httpHistory.length} onClick={() => setHistRaw('[]')}><Trash2 className="h-3 w-3" />清空</Button>
-              <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setHistOpen(false)}><X className="h-3 w-3" />关闭</Button>
+              <Button data-button-id="clear" data-button-label="清空" size="sm" variant="ghost" className="h-7 gap-1 text-xs" disabled={!httpHistory.length} onClick={() => setHistRaw('[]')}><Trash2 className="h-3 w-3" />清空</Button>
+              <Button data-button-id="close" data-button-label="关闭" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setHistOpen(false)}><X className="h-3 w-3" />关闭</Button>
             </div>
           </div>
           <div className="max-h-64 overflow-auto">
@@ -305,15 +305,15 @@ function PostmanTool(): React.JSX.Element {
                 <span className="w-14 shrink-0 font-mono text-xs font-medium">{h.method}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs" title={h.url}>{h.url}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{h.time} · {h.elapsed}ms</span>
-                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setMethod(h.method); setUrl(h.url); setHeaders(h.headers); setBody(h.body); setError(h.ok ? '' : h.respBody); setResp(h.ok ? { statusText: h.status, elapsed: h.elapsed, headers: h.respHeaders, body: h.respBody } : null); setRespOpen(true) }}>恢复</Button>
-                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" title="删除" onClick={() => setHistRaw(JSON.stringify(httpHistory.filter((_, x) => x !== i)))}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
+                <Button data-button-id="restore" data-button-label="恢复" size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setMethod(h.method); setUrl(h.url); setHeaders(h.headers); setBody(h.body); setError(h.ok ? '' : h.respBody); setResp(h.ok ? { statusText: h.status, elapsed: h.elapsed, headers: h.respHeaders, body: h.respBody } : null); setRespOpen(true) }}>恢复</Button>
+                <Button data-button-id="delete" data-button-label="删除" size="icon" variant="ghost" className="h-7 w-7 shrink-0" title="删除" onClick={() => setHistRaw(JSON.stringify(httpHistory.filter((_, x) => x !== i)))}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
               </div>
             ))}
           </div>
         </div>
       </div></div>
       <div className="overflow-hidden rounded-lg border border-border">
-        <button type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" aria-expanded={reqOpen} onClick={() => setReqOpen(!reqOpen)}>
+        <button data-button-id="use-request" data-button-label="请求（Headers + Body）" type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" aria-expanded={reqOpen} onClick={() => setReqOpen(!reqOpen)}>
           {reqOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}请求（Headers + Body）
           <span className="font-normal text-muted-foreground">整体折叠不影响内部单面板状态</span>
         </button>
@@ -324,7 +324,7 @@ function PostmanTool(): React.JSX.Element {
           { title: 'Body', open: reqBodyOpen, toggle: () => setReqBodyOpen(!reqBodyOpen), value: body, onChange: setBody, placeholder: '' }
         ] as const).map((p) => (
           <div key={p.title} className="overflow-hidden rounded-lg border border-border">
-            <button type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" aria-expanded={p.open} onClick={p.toggle}>
+            <button data-button-id={p.open ? 'collapse-section' : 'expand-section'} data-button-label={p.title} type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" aria-expanded={p.open} onClick={p.toggle}>
               {p.open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}{p.title}
             </button>
             <div className={foldWrap(p.open)}><div className="min-h-0 overflow-hidden"><div className="p-2"><XTextarea className={cn(taCls, 'border-0 shadow-none focus-visible:ring-0')} value={p.value} onChange={(e) => p.onChange(e.target.value)} /></div></div></div>
@@ -335,7 +335,7 @@ function PostmanTool(): React.JSX.Element {
       </div>
       {(resp || error) && (
         <div className="overflow-hidden rounded-lg border border-border">
-          <button type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" onClick={() => setRespOpen(!respOpen)}>
+          <button data-button-id="use-response" data-button-label="响应" type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" onClick={() => setRespOpen(!respOpen)}>
             {respOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             响应 {resp ? <span className="font-mono text-muted-foreground">{resp.statusText} · {resp.elapsed}ms{bodyJson !== undefined ? ' · JSON 已自动美化' : ''}</span> : <span className="text-red-500">请求失败</span>}
           </button>
@@ -343,7 +343,7 @@ function PostmanTool(): React.JSX.Element {
             {error && <div className="whitespace-pre-wrap font-mono text-xs text-red-500">{error}</div>}
             {resp && <>
               <div className="overflow-hidden rounded border border-border">
-                <button type="button" className="flex w-full items-center gap-2 bg-muted/30 px-2 py-1.5 text-left text-xs hover:bg-muted/50" onClick={() => setHeadersOpen(!headersOpen)}>
+                <button data-button-id="use-headers" data-button-label="Headers（ ）" type="button" className="flex w-full items-center gap-2 bg-muted/30 px-2 py-1.5 text-left text-xs hover:bg-muted/50" onClick={() => setHeadersOpen(!headersOpen)}>
                   {headersOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}Headers（{Object.keys(resp.headers).length}）
                 </button>
                 <div className={foldWrap(headersOpen)}><div className="min-h-0 overflow-hidden"><pre className="max-h-48 overflow-auto p-2 font-mono text-xs">{JSON.stringify(resp.headers, null, 2)}</pre></div></div>
@@ -416,11 +416,11 @@ function RegexTool(): React.JSX.Element {
       <div className="flex flex-wrap gap-1">{matches.map((m, i) => <span key={i} className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs text-primary">{m.text}@{m.index}</span>)}</div>
       <div>
         <Label>常用正则（点击同时切换示例测试文本）</Label>
-        <div className="flex flex-wrap gap-1">{REGEX_PRESETS.map((p) => <Button key={p.name} size="sm" variant="outline" className="h-7 text-xs" title={p.pattern} onClick={() => { setPattern(p.pattern); setText(p.sample) }}>{p.name}</Button>)}</div>
+        <div className="flex flex-wrap gap-1">{REGEX_PRESETS.map((p) => <Button data-button-id="select-regex-preset" data-button-label={p.name} key={p.name} size="sm" variant="outline" className="h-7 text-xs" title={p.pattern} onClick={() => { setPattern(p.pattern); setText(p.sample) }}>{p.name}</Button>)}</div>
       </div>
       <div>
         <Label>语法速查（点击整体替换到正则输入框）</Label>
-        <div className="grid gap-1 md:grid-cols-3">{REGEX_CHEATS.map(([k, v]) => <button key={k} type="button" title={`替换为 ${k.split(' ')[0]}`} className="rounded border border-border px-2 py-1 text-left text-xs transition-colors hover:border-primary/50 hover:bg-primary/5" onClick={() => setPattern(k.split(' ')[0])}><span className="font-mono text-primary">{k}</span> <span className="text-muted-foreground">{v}</span></button>)}</div>
+        <div className="grid gap-1 md:grid-cols-3">{REGEX_CHEATS.map(([k, v]) => <button data-button-id="insert-regex-cheat" data-button-label={k} key={k} type="button" title={`替换为 ${k.split(' ')[0]}`} className="rounded border border-border px-2 py-1 text-left text-xs transition-colors hover:border-primary/50 hover:bg-primary/5" onClick={() => setPattern(k.split(' ')[0])}><span className="font-mono text-primary">{k}</span> <span className="text-muted-foreground">{v}</span></button>)}</div>
       </div>
     </div>
   )
@@ -586,7 +586,7 @@ function EncodeTool(): React.JSX.Element {
       <div className="mb-1.5 flex items-baseline justify-between px-0.5"><span className="text-sm font-semibold">{title}</span><span className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{sub}</span></div>
       <div className="grid grid-cols-2 gap-2">
         {ENC_MODES.filter((m) => m.dir === dir).map((m) => (
-          <button key={m.id} type="button" title={`${m.label}（${m.hint}）`} onClick={() => { trackHandy('encode_run', { mode: m.id, dir: m.dir }); setMode(m.id); void runWith(() => m.run(input)) }}
+          <button data-button-id={m.id} data-button-label={m.label} key={m.id} type="button" title={`${m.label}（${m.hint}）`} onClick={() => { trackHandy('encode_run', { mode: m.id, dir: m.dir }); setMode(m.id); void runWith(() => m.run(input)) }}
             className={cn('rounded-md border px-2.5 py-2 text-left transition-colors', mode.id === m.id ? 'border-primary bg-primary/10 ring-1 ring-primary/30' : 'border-border bg-background/60 hover:border-primary/40 hover:bg-primary/5')}>
             <div className={cn('truncate text-[13px] font-medium leading-5', mode.id === m.id && 'text-primary')}>{m.label}</div>
             <div className="truncate text-xs leading-4 text-muted-foreground">{m.hint}</div>
@@ -630,7 +630,7 @@ function EncodeTool(): React.JSX.Element {
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <div className="flex items-baseline gap-2"><span className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Output</span><span className="text-xs font-semibold">转换结果</span><span className="text-xs text-muted-foreground">{mode.label}{output ? ` · ${output.length} 字符` : ''}</span></div>
             <div className="flex items-center gap-1">
-              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={!output} onClick={() => { setInput(output); setOutput('') }}>用作输入</Button>
+              <Button data-button-id="use-as-input" data-button-label="用作输入" size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={!output} onClick={() => { setInput(output); setOutput('') }}>用作输入</Button>
               <CopyBtn text={output} />
             </div>
           </div>
@@ -741,7 +741,7 @@ function QrTool(): React.JSX.Element {
       <div className="flex items-start gap-4">
         {img && <img src={img} alt="二维码" className="h-48 w-48 rounded border border-border" />}
         <div className="flex-1 space-y-4">
-          {img && <a className="mb-2 inline-block" href={img} download="qrcode.png" onClick={() => trackHandy('qr_download')}><Button size="sm" variant="outline">下载 PNG</Button></a>}
+          {img && <a className="mb-2 inline-block" href={img} download="qrcode.png" onClick={() => trackHandy('qr_download')}><Button data-button-id="download-png" data-button-label="下载 PNG" size="sm" variant="outline">下载 PNG</Button></a>}
           <div
             data-wails-dropzone
             className={cn('rounded-lg border-2 border-dashed p-4 text-center text-xs text-muted-foreground transition-all duration-200', dragging ? 'scale-[1.01] border-primary bg-primary/15 font-medium text-primary shadow-[0_0_0_4px] shadow-primary/20' : 'border-border')}
@@ -749,7 +749,7 @@ function QrTool(): React.JSX.Element {
             onDrop={(e) => { e.preventDefault(); dropBind.onDrop(e); decodeBlob(e.dataTransfer.files?.[0], e.dataTransfer.files?.[0]?.name ?? '拖拽图片') }}
           >
             {dragging ? '松开鼠标，释放图片开始解码' : '拖图片到此处解码，或在本工具页按 Ctrl+V 粘贴截图'}
-            <div className="mt-3"><Button size="sm" variant="outline" onClick={() => void pickImage()}>选择图片</Button></div>
+            <div className="mt-3"><Button data-button-id="select-image" data-button-label="选择图片" size="sm" variant="outline" onClick={() => void pickImage()}>选择图片</Button></div>
           </div>
           {srcName && <div className="text-xs text-muted-foreground">来源：{srcName}</div>}
           {decoded && <div className="flex items-center gap-2"><code className="break-all rounded bg-muted px-2 py-1 font-mono text-xs">{decoded}</code><CopyBtn text={decoded} /></div>}
@@ -806,7 +806,7 @@ function ImageBase64Tool(): React.JSX.Element {
         onDrop={(e) => { e.preventDefault(); dropBind.onDrop(e); loadBlob(e.dataTransfer.files?.[0], e.dataTransfer.files?.[0]?.name ?? '拖拽图片') }}
       >
         {dragging ? '松开鼠标，释放图片开始转换' : '拖图片到此处，或在本工具页按 Ctrl+V 粘贴截图/图片'}
-        <div className="mt-3"><Button size="sm" variant="outline" onClick={() => void (async () => { trackHandy('image_base64_pick'); try { const f = await App.HandySelectImageFile(); if (!f?.dataUrl) return; setDataUrl(f.dataUrl); const image = new Image(); image.onload = () => setInfo(`${f.name} · ${f.mime} · 原始 ${formatBytes(f.size)} · ${image.naturalWidth}×${image.naturalHeight}`); image.src = f.dataUrl } catch (e) { toast.error(e instanceof Error ? e.message : String(e)) } })()}>选择图片</Button></div>
+        <div className="mt-3"><Button data-button-id="select-image" data-button-label="选择图片" size="sm" variant="outline" onClick={() => void (async () => { trackHandy('image_base64_pick'); try { const f = await App.HandySelectImageFile(); if (!f?.dataUrl) return; setDataUrl(f.dataUrl); const image = new Image(); image.onload = () => setInfo(`${f.name} · ${f.mime} · 原始 ${formatBytes(f.size)} · ${image.naturalWidth}×${image.naturalHeight}`); image.src = f.dataUrl } catch (e) { toast.error(e instanceof Error ? e.message : String(e)) } })()}>选择图片</Button></div>
       </div>
       {info && <div className="text-xs text-muted-foreground">{info} · DataUri 大小：{formatBytes(dataUrl.length)}</div>}
       {dataUrl && <img src={dataUrl} alt="预览" className="max-h-64 rounded border border-border" />}
@@ -858,7 +858,7 @@ function CronTool(): React.JSX.Element {
   return (
     <div className="space-y-3">
       <XInput className="font-mono text-sm" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="*/5 * * * *" />
-      <div className="flex flex-wrap gap-1">{[['每分钟', '* * * * *'], ['每小时', '0 * * * *'], ['每天 0 点', '0 0 * * *'], ['每周一 9 点', '0 9 * * 1'], ['每月 1 号', '0 0 1 * *']].map(([l, v]) => <Button key={v + l} size="sm" variant="outline" className="h-7 text-xs" onClick={() => setExpr(v)}>{l}</Button>)}</div>
+      <div className="flex flex-wrap gap-1">{[['每分钟', '* * * * *'], ['每小时', '0 * * * *'], ['每天 0 点', '0 0 * * *'], ['每周一 9 点', '0 9 * * 1'], ['每月 1 号', '0 0 1 * *']].map(([l, v]) => <Button data-button-id="apply-cron-preset" data-button-label={l} key={v + l} size="sm" variant="outline" className="h-7 text-xs" onClick={() => setExpr(v)}>{l}</Button>)}</div>
       <div className="text-xs text-muted-foreground">分 时 日 月 周（周：0/7=周日）</div>
       {err && <div className="text-xs text-red-500">{err}</div>}
       {next.length > 0 && <div><Label>下 5 次执行</Label>{next.map((t) => <div key={t} className="font-mono text-xs">{t}</div>)}</div>}
@@ -896,7 +896,7 @@ function PasswordTool(): React.JSX.Element {
           <label key={k} className="flex cursor-pointer items-center gap-1"><input type="checkbox" checked={opts.split(',').includes(k)} onChange={() => toggle(k)} />{l}</label>
         ))}
         <span>数量</span><XInput className="w-20" type="number" min={1} max={20} value={countStr} onChange={(e) => setCountStr(e.target.value)} />
-        <Button size="sm" onClick={() => { trackHandy('password_generate'); gen() }}>生成</Button><CopyBtn text={pwds.join('\n')} />
+        <Button data-button-id="generate" data-button-label="生成" size="sm" onClick={() => { trackHandy('password_generate'); gen() }}>生成</Button><CopyBtn text={pwds.join('\n')} />
       </div>
       {pwds.length > 0 && <Textarea readOnly className={cn(taCls, 'min-h-[90px] shrink-0')} value={pwds.join('\n')} />}
       <HistoryList fill title="历史记录" items={history} onDelete={(i) => setHistoryRaw(JSON.stringify(history.filter((_, x) => x !== i)))} onClear={() => setHistoryRaw('[]')} />
@@ -1019,7 +1019,7 @@ function TimestampTool(): React.JSX.Element {
         <section className={cn(card, 'flex h-[204px] flex-col')}>
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm font-semibold">当前时间</span>
-            <Button size="sm" variant="outline" className="h-7 gap-1" onClick={() => { if (paused) setNow(Date.now()); setPaused(!paused) }}>
+            <Button data-button-id={paused ? 'resume' : 'pause'} data-button-label={paused ? '继续' : '暂停'} size="sm" variant="outline" className="h-7 gap-1" onClick={() => { if (paused) setNow(Date.now()); setPaused(!paused) }}>
               {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}{paused ? '继续' : '暂停'}
             </Button>
           </div>
@@ -1048,7 +1048,7 @@ function TimestampTool(): React.JSX.Element {
         <section className={card}>
           <div className="mb-3 text-sm font-semibold">快捷操作</div>
           <div className="flex flex-wrap gap-2">
-            {quick.map((q) => <Button key={q.label} size="sm" variant="outline" className={q.cls} onClick={() => setTs(String(q.value()))}>{q.label}</Button>)}
+            {quick.map((q) => <Button data-button-id="fill-timestamp" data-button-label={q.label} key={q.label} size="sm" variant="outline" className={q.cls} onClick={() => setTs(String(q.value()))}>{q.label}</Button>)}
           </div>
           <div className="mt-2 text-xs text-muted-foreground">点击后填入右侧输入框并自动解析</div>
         </section>
@@ -1066,8 +1066,8 @@ function TimestampTool(): React.JSX.Element {
               <XTextarea className={cn(taCls, 'min-h-0 flex-1')} value={ts} onChange={(e) => setTs(e.target.value)} placeholder={'试试输入：\n· 1749722690（时间戳）\n· 2025-06-12 18:06:25\n· now / today / yesterday\n· 2025/06/12\n· Jun 12, 2025'} />
             </div>
             <div className="flex shrink-0 flex-col gap-2">
-              <Button size="sm" onClick={() => { trackHandy('timestamp_parse'); setParseNonce((n) => n + 1) }}>解析</Button>
-              <Button size="sm" variant="outline" onClick={() => setTs('')}>清空</Button>
+              <Button data-button-id="parse" data-button-label="解析" size="sm" onClick={() => { trackHandy('timestamp_parse'); setParseNonce((n) => n + 1) }}>解析</Button>
+              <Button data-button-id="clear" data-button-label="清空" size="sm" variant="outline" onClick={() => setTs('')}>清空</Button>
             </div>
           </div>
           <div className="mt-2 text-xs text-muted-foreground">支持秒/毫秒/微秒/纳秒、浮点秒、ISO、中文日期、紧凑日期与 now/today/yesterday，按本地时区解析无时区字符串（输入即自动解析）</div>
@@ -1087,7 +1087,7 @@ function TimestampTool(): React.JSX.Element {
         </section>
       </div>
       <section className={cn(card, 'p-0 overflow-hidden lg:col-span-2')}>
-        <button type="button" aria-expanded={calcOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold hover:bg-muted/40" onClick={() => setCalcOpen(!calcOpen)}>
+        <button data-button-id="time-calculator" data-button-label="时间计算器" type="button" aria-expanded={calcOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold hover:bg-muted/40" onClick={() => setCalcOpen(!calcOpen)}>
           <ChevronDown className={cn('h-4 w-4 transition-transform duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', !calcOpen && '-rotate-90')} />
           时间计算器
           <span className="text-xs font-normal text-muted-foreground">时间差 / 时间加减（支持任意格式输入）</span>
@@ -1099,7 +1099,7 @@ function TimestampTool(): React.JSX.Element {
               <span className="text-xs">从</span><XInput className="flex-1 font-mono text-xs" value={diffFrom} onChange={(e) => setDiffFrom(e.target.value)} placeholder="如：2024-01-01 10:00:00" />
               <span className="text-xs">到</span><XInput className="flex-1 font-mono text-xs" value={diffTo} onChange={(e) => setDiffTo(e.target.value)} placeholder="如：2024-01-02 15:30:00" />
             </div>
-            <Button className="w-full" onClick={calcDiff}>计算时间差</Button>
+            <Button data-button-id="calc-time-diff" data-button-label="计算时间差" className="w-full" onClick={calcDiff}>计算时间差</Button>
             {diffResult && <div className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-xs"><span className="flex-1 font-mono">{diffResult}</span><CopyBtn text={diffResult} /></div>}
           </div>
           <div className="space-y-3">
@@ -1110,7 +1110,7 @@ function TimestampTool(): React.JSX.Element {
               <XInput className="w-24" type="number" value={calcAmount} onChange={(e) => setCalcAmount(e.target.value)} placeholder="数量" />
               <Select value={calcUnit} onValueChange={setCalcUnit}><SelectTrigger className="w-24"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="second">秒</SelectItem><SelectItem value="minute">分</SelectItem><SelectItem value="hour">时</SelectItem><SelectItem value="day">天</SelectItem><SelectItem value="week">周</SelectItem><SelectItem value="month">月</SelectItem><SelectItem value="year">年</SelectItem></SelectContent></Select>
             </div>
-            <Button className="w-full" onClick={calcAddSub}>计算结果</Button>
+            <Button data-button-id="calc-result" data-button-label="计算结果" className="w-full" onClick={calcAddSub}>计算结果</Button>
             {calcResult && <div className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-xs"><span className="flex-1 break-all font-mono">{calcResult}</span><CopyBtn text={calcResult} /></div>}
           </div>
         </div></div></div>
@@ -1197,27 +1197,27 @@ function IdTool(): React.JSX.Element {
         <div className="flex flex-wrap items-center gap-2">
           {numRow('生成数量', uuidCount, setUuidCount)}
           <Select value={uuidFmt} onValueChange={setUuidFmt}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="standard">标准（带连字符）</SelectItem><SelectItem value="nohyphen">无连字符</SelectItem><SelectItem value="upper">大写</SelectItem><SelectItem value="braces">带大括号</SelectItem></SelectContent></Select>
-          <Button size="sm" onClick={() => { trackHandy('id_uuid_generate'); genUuid() }}>生成</Button>
+          <Button data-button-id="generate" data-button-label="生成" size="sm" onClick={() => { trackHandy('id_uuid_generate'); genUuid() }}>生成</Button>
         </div><OutLines lines={uuids} />
         <HistoryList title="UUID 历史" items={uuidHistory} onDelete={(i) => setUuidHistRaw(JSON.stringify(uuidHistory.filter((_, x) => x !== i)))} onClear={() => setUuidHistRaw('[]')} />
       </section>
       <section className="space-y-2">
         <div className="text-sm font-semibold">雪花 ID (Snowflake) 生成器</div>
-        <div className="flex flex-wrap items-center gap-2">{numRow('机器ID', worker, setWorker)}{numRow('数据中心', dc, setDc)}{numRow('数量', snowCount, setSnowCount)}<Button size="sm" onClick={() => { trackHandy('id_snowflake_generate'); genSnow() }}>生成</Button></div>
+        <div className="flex flex-wrap items-center gap-2">{numRow('机器ID', worker, setWorker)}{numRow('数据中心', dc, setDc)}{numRow('数量', snowCount, setSnowCount)}<Button data-button-id="generate" data-button-label="生成" size="sm" onClick={() => { trackHandy('id_snowflake_generate'); genSnow() }}>生成</Button></div>
         <OutLines lines={snows} />
         <HistoryList title="雪花历史" items={snowHistory} onDelete={(i) => setSnowHistRaw(JSON.stringify(snowHistory.filter((_, x) => x !== i)))} onClear={() => setSnowHistRaw('[]')} />
-        <div className="flex gap-2"><XInput className="max-w-sm font-mono text-xs" value={snowInput} onChange={(e) => setSnowInput(e.target.value)} placeholder="输入雪花ID进行解析" /><Button size="sm" variant="secondary" onClick={() => { trackHandy('id_snowflake_parse'); parseSnow() }}>解析</Button></div>
+        <div className="flex gap-2"><XInput className="max-w-sm font-mono text-xs" value={snowInput} onChange={(e) => setSnowInput(e.target.value)} placeholder="输入雪花ID进行解析" /><Button data-button-id="parse" data-button-label="解析" size="sm" variant="secondary" onClick={() => { trackHandy('id_snowflake_parse'); parseSnow() }}>解析</Button></div>
         {snowParsed && <div className="text-xs text-muted-foreground">{snowParsed}</div>}
       </section>
       <section className="space-y-2">
         <div className="text-sm font-semibold">NanoID 生成器</div>
-        <div className="flex flex-wrap items-center gap-2">{numRow('长度', nanoLen, setNanoLen)}{numRow('数量', nanoCount, setNanoCount)}<Button size="sm" onClick={() => { trackHandy('id_nanoid_generate'); const list = Array.from({ length: clampCount(nanoCount) }, () => randFrom('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', Math.min(64, Math.max(4, Number(nanoLen) || 21)))); setNanos(list); setNanoHistRaw(JSON.stringify([...list, ...nanoHistory].slice(0, 100))) }}>生成</Button></div>
+        <div className="flex flex-wrap items-center gap-2">{numRow('长度', nanoLen, setNanoLen)}{numRow('数量', nanoCount, setNanoCount)}<Button data-button-id="generate" data-button-label="生成" size="sm" onClick={() => { trackHandy('id_nanoid_generate'); const list = Array.from({ length: clampCount(nanoCount) }, () => randFrom('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', Math.min(64, Math.max(4, Number(nanoLen) || 21)))); setNanos(list); setNanoHistRaw(JSON.stringify([...list, ...nanoHistory].slice(0, 100))) }}>生成</Button></div>
         <OutLines lines={nanos} />
         <HistoryList title="NanoID 历史" items={nanoHistory} onDelete={(i) => setNanoHistRaw(JSON.stringify(nanoHistory.filter((_, x) => x !== i)))} onClear={() => setNanoHistRaw('[]')} />
       </section>
       <section className="space-y-2">
         <div className="text-sm font-semibold">ULID 生成器 <span className="text-xs font-normal text-muted-foreground">26 位 Crockford Base32，按毫秒时间有序</span></div>
-        <div className="flex flex-wrap items-center gap-2">{numRow('数量', ulidCount, setUlidCount)}<Button size="sm" onClick={() => { trackHandy('id_ulid_generate'); const list = Array.from({ length: clampCount(ulidCount) }, genUlid); setUlids(list); setUlidHistRaw(JSON.stringify([...list, ...ulidHistory].slice(0, 100))) }}>生成</Button></div>
+        <div className="flex flex-wrap items-center gap-2">{numRow('数量', ulidCount, setUlidCount)}<Button data-button-id="generate" data-button-label="生成" size="sm" onClick={() => { trackHandy('id_ulid_generate'); const list = Array.from({ length: clampCount(ulidCount) }, genUlid); setUlids(list); setUlidHistRaw(JSON.stringify([...list, ...ulidHistory].slice(0, 100))) }}>生成</Button></div>
         <OutLines lines={ulids} />
         <HistoryList title="ULID 历史" items={ulidHistory} onDelete={(i) => setUlidHistRaw(JSON.stringify(ulidHistory.filter((_, x) => x !== i)))} onClear={() => setUlidHistRaw('[]')} />
       </section>
@@ -1276,17 +1276,17 @@ function TomlYamlTool(): React.JSX.Element {
     <div className="flex h-full flex-col gap-3">
       <div className="grid shrink-0 grid-cols-2 gap-1.5 md:grid-cols-3">
         {DATA_CONVERSIONS.map((c) => (
-          <button key={c.id} type="button" onClick={() => setMode(c.id)}
+          <button data-button-id="convert" data-button-label="转" key={c.id} type="button" onClick={() => setMode(c.id)}
             className={cn('rounded-md border px-2 py-2 text-xs font-medium transition-colors', conv.id === c.id ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/30' : 'border-border bg-background/60 hover:border-primary/40 hover:bg-primary/5')}>
             {FMT_NAME[c.from]} 转 {FMT_NAME[c.to]}
           </button>
         ))}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Button size="sm" onClick={convert}>转换</Button>
-        <Button size="sm" variant="secondary" disabled={!output} onClick={swap}>反向并回填</Button>
+        <Button data-button-id="convert" data-button-label="转换" size="sm" onClick={convert}>转换</Button>
+        <Button data-button-id="reverse-fill" data-button-label="反向并回填" size="sm" variant="secondary" disabled={!output} onClick={swap}>反向并回填</Button>
         <CopyBtn text={output} />
-        <Button size="sm" variant="ghost" onClick={() => { setInput(''); setOutput(''); setErr('') }}>清空</Button>
+        <Button data-button-id="clear" data-button-label="清空" size="sm" variant="ghost" onClick={() => { setInput(''); setOutput(''); setErr('') }}>清空</Button>
         <span className="text-xs text-muted-foreground">结果自动美化：JSON / YAML 均 2 空格缩进，TOML 标准表排版</span>
       </div>
       {err && <div className="shrink-0 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">{FMT_NAME[conv.from]} 解析/转换失败：{err}</div>}
@@ -1352,23 +1352,23 @@ export function HandyToolsPage(): React.JSX.Element {
         >
           <div className="absolute inset-y-0 left-0 flex w-[208px] flex-col gap-0.5 overflow-auto p-1" style={{ opacity: isCollapsed ? 0 : 1, transform: isCollapsed ? 'translateX(-8px)' : 'translateX(0)', transition: `opacity ${HANDY_PANEL_MS}ms ${HANDY_PANEL_EASE}, transform ${HANDY_PANEL_MS}ms ${HANDY_PANEL_EASE}`, pointerEvents: isCollapsed ? 'none' : 'auto' }}>
             <div className="flex justify-end px-1 pb-1">
-              <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="折叠工具菜单" onClick={toggle}><PanelLeftClose className="h-4 w-4" /></Button>
+              <Button data-button-id="collapse-tool-menu" data-button-label="折叠工具菜单" type="button" size="icon" variant="ghost" className="h-7 w-7" title="折叠工具菜单" onClick={toggle}><PanelLeftClose className="h-4 w-4" /></Button>
             </div>
             {/* 高亮块：p-1(4) + 头行(28+4) + gap(2) = 38 起步，步进 32+2 */}
             <div aria-hidden className={cn('pointer-events-none absolute left-1 right-1 h-8 rounded', NAV_HIGHLIGHT_CLS)} style={{ top: 0, transform: `translateY(${38 + activeIdx * 34}px)`, transition: `transform ${NAV_HIGHLIGHT_MS}ms ${NAV_HIGHLIGHT_EASE}`, willChange: 'transform' }} />
             {TOOLS.map((t) => (
-              <button key={t.id} type="button" onClick={() => selectTool(t)} className={cn('relative flex items-center gap-2 rounded px-2 py-2 text-left text-xs transition-colors duration-300 hover:bg-muted/40', active === t.id && 'font-medium text-primary')}>
+              <button data-button-id={t.id} data-button-label={t.label} key={t.id} type="button" onClick={() => selectTool(t)} className={cn('relative flex items-center gap-2 rounded px-2 py-2 text-left text-xs transition-colors duration-300 hover:bg-muted/40', active === t.id && 'font-medium text-primary')}>
                 <t.icon className="h-4 w-4 shrink-0" />{t.label}
               </button>
             ))}
           </div>
           <div className="absolute inset-0 flex flex-col items-center gap-1 overflow-auto py-2" style={{ opacity: isCollapsed ? 1 : 0, transform: isCollapsed ? 'translateX(0)' : 'translateX(8px)', transition: `opacity ${HANDY_PANEL_MS}ms ${HANDY_PANEL_EASE}, transform ${HANDY_PANEL_MS}ms ${HANDY_PANEL_EASE}`, pointerEvents: isCollapsed ? 'auto' : 'none' }}>
-            <Button type="button" size="icon" variant="ghost" className="h-8 w-8" title="展开工具菜单" onClick={toggle}><PanelLeftOpen className="h-4 w-4" /></Button>
+            <Button data-button-id="expand-tool-menu" data-button-label="展开工具菜单" type="button" size="icon" variant="ghost" className="h-8 w-8" title="展开工具菜单" onClick={toggle}><PanelLeftOpen className="h-4 w-4" /></Button>
             {/* 高亮块：py-2(8) + 展开钮(32) + gap(4) = 44 起步，步进 32+4 */}
             <div aria-hidden className={cn('pointer-events-none absolute left-1/2 h-8 w-8 rounded', NAV_HIGHLIGHT_CLS)} style={{ top: 0, transform: `translate(-50%, ${44 + activeIdx * 36}px)`, transition: `transform ${NAV_HIGHLIGHT_MS}ms ${NAV_HIGHLIGHT_EASE}`, willChange: 'transform' }} />
             {/* ponytail: ghost 的 hover:bg-accent 不透明会盖死滑块，故降为 /40 且选中时悬停不夺色 */}
             {TOOLS.map((t) => (
-              <Button key={t.id} type="button" size="icon" variant="ghost" className={cn('relative h-8 w-8 transition-colors duration-300 hover:bg-accent/40', active === t.id && 'text-primary hover:text-primary')} title={t.label} onClick={() => selectTool(t)}><t.icon className="h-4 w-4" /></Button>
+              <Button data-button-id={t.id} data-button-label={t.label} key={t.id} type="button" size="icon" variant="ghost" className={cn('relative h-8 w-8 transition-colors duration-300 hover:bg-accent/40', active === t.id && 'text-primary hover:text-primary')} title={t.label} onClick={() => selectTool(t)}><t.icon className="h-4 w-4" /></Button>
             ))}
           </div>
         </aside>

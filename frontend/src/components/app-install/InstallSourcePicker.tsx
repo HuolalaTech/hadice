@@ -197,7 +197,7 @@ export function InstallSourcePicker({
                 
               </p>
             </div>
-            <Button
+            <Button data-button-id="select-package" data-button-label="选择安装包"
               type="button"
               variant="outline"
               size="default"
@@ -246,7 +246,7 @@ export function InstallSourcePicker({
                       </span>
                     )}
                     {extractedHapPath && onOpenExtractedFolder && (
-                      <button
+                      <button data-button-id="open-extracted-folder" data-button-label="打开解压目录"
                         type="button"
                         onClick={onOpenExtractedFolder}
                         className="inline-flex items-center gap-1 font-mono text-blue-600 dark:text-blue-400 hover:underline truncate max-w-full"
@@ -261,7 +261,7 @@ export function InstallSourcePicker({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <Button
+                <Button data-button-id="change-file" data-button-label="更换文件"
                   type="button"
                   variant="outline"
                   size="default"
@@ -272,7 +272,7 @@ export function InstallSourcePicker({
                   <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   更换文件
                 </Button>
-                <Button
+                <Button data-button-id="install-app" data-button-label="安装应用"
                   type="button"
                   size="default"
                   onClick={onInstall}
@@ -329,7 +329,7 @@ export function InstallSourcePicker({
             disabled={isDecodingQr || isUrlWorking}
             className="flex-1 min-w-0 font-mono"
           />
-          <Button
+          <Button data-button-id="download-and-install" data-button-label="下载并安装"
             type="button"
             size="default"
             onClick={() => onDownload()}
@@ -364,7 +364,7 @@ export function InstallSourcePicker({
               : '支持 ⌘V / Ctrl+V 直接粘贴二维码图片，识别后自动下载安装'}
           </span>
           {selectedFile && !isUrlWorking && (
-            <Button
+            <Button data-button-id="reinstall-current" data-button-label="重新安装当前包"
               type="button"
               variant="ghost"
               size="sm"
@@ -407,7 +407,7 @@ export function InstallSourcePicker({
                 {url.trim() || (isDecodingQr ? '识别中…' : '未识别到链接')}
               </p>
             </div>
-            <Button
+            <Button data-button-id="clear-qr-preview" data-button-label="清除二维码预览"
               type="button"
               variant="ghost"
               size="icon"

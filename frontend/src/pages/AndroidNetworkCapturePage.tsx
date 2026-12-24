@@ -836,7 +836,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
             安卓抓包
           </h1>
           <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5">
-            <button
+            <button data-button-id="view-requests" data-button-label="网络请求"
               type="button"
               onClick={() => setPanelView('requests')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -852,7 +852,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
                 </span>
               )}
             </button>
-            <button
+            <button data-button-id="view-webview" data-button-label="WebView 网页"
               type="button"
               onClick={() => setPanelView('webview')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -884,13 +884,13 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
             <>
               {/* 主操作：开始/停止抓包 */}
               {captureStatus.isCapturing || captureStatus.waitingForRestart ? (
-                <Button variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2 h-9">
+                <Button data-button-id={captureStatus.waitingForRestart ? 'stop-waiting' : 'stop-capture'} data-button-label={captureStatus.waitingForRestart ? '停止等待' : '停止抓包'} variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2 h-9">
                   <Square className="h-4 w-4" />
                   <span>{captureStatus.waitingForRestart ? '停止等待' : '停止抓包'}</span>
                 </Button>
               ) : (
                 <div className="inline-flex items-center h-9 rounded-md overflow-hidden shadow-sm">
-                  <Button
+                  <Button data-button-id="start-capture" data-button-label="开始抓包"
                     size="sm"
                     onClick={() => handleStartCapture()}
                     className={
@@ -904,7 +904,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button
+                      <Button data-button-id="capture-options" data-button-label="安卓抓包启动选项"
                         size="sm"
                         disabled={!selectedApp}
                         className={
@@ -947,7 +947,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
               )}
 
               {/* Mock 配置 */}
-              <Button
+              <Button data-button-id="open-mock" data-button-label="Mock"
                 variant="outline"
                 size="sm"
                 onClick={() => {
@@ -963,7 +963,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
               </Button>
 
               {/* 导出按钮 */}
-              <Button
+              <Button data-button-id="export-requests" data-button-label="导出网络请求"
                 variant="outline"
                 size="sm"
                 onClick={handleExportClick}

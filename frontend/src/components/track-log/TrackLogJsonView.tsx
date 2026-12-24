@@ -78,7 +78,7 @@ function JsonNode({ name, value, depth, defaultOpen = depth < 2 }: JsonNodeProps
   }
 
   const copyBtn = (
-    <button
+    <button data-button-id="copy-node" data-button-label="复制此节点"
       type="button"
       className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/50 opacity-0 group-hover/node:opacity-100 hover:bg-muted hover:text-foreground"
       title="复制此节点"
@@ -199,7 +199,7 @@ export function TrackLogJsonView({ raw, className }: TrackLogJsonViewProps): Rea
     return (
       <div className={cn('space-y-2', className)}>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => void handleCopyAll()}>
+          <Button data-button-id="copy-all" data-button-label="复制全部" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => void handleCopyAll()}>
             <Copy className="h-3 w-3" />
             复制全部
           </Button>
@@ -214,7 +214,7 @@ export function TrackLogJsonView({ raw, className }: TrackLogJsonViewProps): Rea
   return (
     <div className={cn('space-y-2', className)}>
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => void handleCopyAll()}>
+        <Button data-button-id="copy-all" data-button-label="复制全部" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => void handleCopyAll()}>
           <Copy className="h-3 w-3" />
           复制全部
         </Button>

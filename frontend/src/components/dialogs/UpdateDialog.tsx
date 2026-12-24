@@ -50,7 +50,7 @@ export function UpdateDialog({
               )}
             </DialogDescription>
           </div>
-          <Button
+          <Button data-button-id="close" data-button-label="关闭" title="关闭" aria-label="关闭"
             variant="ghost"
             size="icon"
             className="h-8 w-8"
@@ -73,10 +73,10 @@ export function UpdateDialog({
           )}
 
           <div className="flex justify-end gap-2 pt-4 border-t">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button data-button-id="remind-later" data-button-label="稍后提醒" variant="outline" onClick={() => onOpenChange(false)}>
               稍后提醒
             </Button>
-            <Button onClick={onDownload} className="gap-2">
+            <Button data-button-id="download-update" data-button-label="下载更新" onClick={onDownload} className="gap-2">
               <Download className="h-4 w-4" />
               下载更新
             </Button>

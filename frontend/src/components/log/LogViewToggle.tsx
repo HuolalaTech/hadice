@@ -8,7 +8,7 @@ export const LogViewToggle: React.FC = () => {
   const toggleViewMode = useLogViewStore((s) => s.toggleViewMode);
 
   return (
-    <Button
+    <Button data-button-id={viewMode === 'terminal' ? 'switch-list-view' : 'switch-terminal-view'} data-button-label={viewMode === 'terminal' ? '列表' : '终端'}
       variant="outline"
       size="sm"
       onClick={toggleViewMode}
