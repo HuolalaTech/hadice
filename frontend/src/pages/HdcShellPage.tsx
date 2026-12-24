@@ -142,7 +142,7 @@ function ShellSessionPane({
   const lifecycleRef = useRef(0)
   const snapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const unsubsRef = useRef<Array<() => void>>([])
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   const lastRestartTokenRef = useRef(restartToken)
   const setSnapshot = useShellSessionStore((s) => s.setSnapshot)
   const clearSnapshot = useShellSessionStore((s) => s.clearSnapshot)
@@ -306,7 +306,7 @@ function ShellSessionPane({
 
     const lifecycle = ++lifecycleRef.current
     const terminal = new Terminal({
-      theme: getTerminalTheme(useThemeStore.getState().theme),
+      theme: getTerminalTheme(useThemeStore.getState().mode),
       fontFamily: MONO_FONT_FAMILY,
       fontSize: 13,
       lineHeight: 1.2,
@@ -439,9 +439,9 @@ function ShellSessionPane({
 
   useEffect(() => {
     if (terminalRef.current) {
-      terminalRef.current.options.theme = getTerminalTheme(theme)
+      terminalRef.current.options.theme = getTerminalTheme(mode)
     }
-  }, [theme])
+  }, [mode])
 
   useEffect(() => {
     if (active && pageVisible) {

@@ -2,49 +2,71 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
   applyDocumentTheme,
+  DEFAULT_ACCENT,
+  DEFAULT_MODE,
+  migrateLegacyTheme,
+  parseAppAccent,
+  parseAppMode,
+  readStoredAppearance,
   THEME_STORAGE_KEY,
-  type AppTheme
+  type AppAccent,
+  type AppMode
 } from '@/lib/theme'
 
 interface ThemeState {
-  theme: AppTheme
-  setTheme: (theme: AppTheme) => void
-  toggleTheme: () => void
+  mode: AppMode
+  accent: AppAccent
+  setMode: (mode: AppMode) => void
+  setAccent: (accent: AppAccent) => void
+  toggleMode: () => void
+}
+
+function applyAndSet(
+  set: (partial: Partial<ThemeState>) => void,
+  mode: AppMode,
+  accent: AppAccent
+): void {
+  applyDocumentTheme(mode, accent)
+  set({ mode, accent })
 }
 
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set, get) => ({
-      theme: 'dark',
-      setTheme: (theme) => {
-        applyDocumentTheme(theme)
-        set({ theme })
-      },
-      toggleTheme: () => {
-        const next: AppTheme = get().theme === 'dark' ? 'light' : 'dark'
-        get().setTheme(next)
-      }
+      mode: DEFAULT_MODE,
+      accent: DEFAULT_ACCENT,
+      setMode: (mode) => applyAndSet(set, parseAppMode(mode), get().accent),
+      setAccent: (accent) => applyAndSet(set, get().mode, parseAppAccent(accent)),
+      toggleMode: () => get().setMode(get().mode === 'dark' ? 'light' : 'dark')
     }),
     {
       name: THEME_STORAGE_KEY,
+      partialize: (state) => ({ mode: state.mode, accent: state.accent }),
+      merge: (persisted, current) => {
+        const raw = (persisted ?? {}) as { mode?: unknown; accent?: unknown; theme?: unknown }
+        const migrated =
+          raw.mode == null && raw.accent == null && raw.theme != null
+            ? migrateLegacyTheme(raw.theme)
+            : { mode: parseAppMode(raw.mode), accent: parseAppAccent(raw.accent) }
+        return { ...current, ...migrated }
+      },
       onRehydrateStorage: () => (state) => {
-        if (state?.theme) applyDocumentTheme(state.theme)
+        if (!state) return
+        applyDocumentTheme(parseAppMode(state.mode), parseAppAccent(state.accent))
       }
     }
   )
 )
 
-// 独立窗口 / 多窗口：localStorage 变更时同步主题
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== THEME_STORAGE_KEY || !event.newValue) return
     try {
-      const parsed = JSON.parse(event.newValue) as { state?: { theme?: string } }
-      const theme = parsed?.state?.theme
-      if (theme !== 'dark' && theme !== 'light') return
-      if (useThemeStore.getState().theme === theme) return
-      applyDocumentTheme(theme)
-      useThemeStore.setState({ theme })
+      const next = readStoredAppearance()
+      const cur = useThemeStore.getState()
+      if (cur.mode === next.mode && cur.accent === next.accent) return
+      applyDocumentTheme(next.mode, next.accent)
+      useThemeStore.setState(next)
     } catch {
       // ignore malformed storage
     }

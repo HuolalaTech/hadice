@@ -1,9 +1,27 @@
 import React, { useEffect, useState } from 'react'
-import { FileText, HelpCircle, Circle, Moon, Sun } from 'lucide-react'
+import { FileText, HelpCircle, Circle, Palette } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { HelpDialog } from '@/components/dialogs/HelpDialog'
 import { useDeviceStore } from '@/store/deviceStore'
+import {
+  ACCENT_LABELS,
+  ACCENT_SWATCH,
+  APP_ACCENTS,
+  APP_MODES,
+  MODE_LABELS,
+  parseAppAccent,
+  parseAppMode
+} from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import * as App from '../../../bindings/Hadice/backend/appservice'
 
@@ -15,8 +33,10 @@ export function Footer(): React.JSX.Element {
   const [helpOpen, setHelpOpen] = useState(false)
   const [appVersion, setAppVersion] = useState('')
   const { selectedDevice, devices } = useDeviceStore()
-  const theme = useThemeStore((s) => s.theme)
-  const toggleTheme = useThemeStore((s) => s.toggleTheme)
+  const mode = useThemeStore((s) => s.mode)
+  const accent = useThemeStore((s) => s.accent)
+  const setMode = useThemeStore((s) => s.setMode)
+  const setAccent = useThemeStore((s) => s.setAccent)
 
   useEffect(() => {
     App.GetAppVersion()
@@ -78,17 +98,51 @@ export function Footer(): React.JSX.Element {
 
         {/* 右侧操作按钮 */}
         <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs gap-1"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? '切换到亮色' : '切换到暗黑'}
-            aria-label={theme === 'dark' ? '切换到亮色' : '切换到暗黑'}
-          >
-            {theme === 'dark' ? <Sun className="h-3 w-3" /> : <Moon className="h-3 w-3" />}
-            <span>{theme === 'dark' ? '亮色' : '暗黑'}</span>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-xs gap-1"
+                title="切换主题"
+                aria-label={`当前主题 ${MODE_LABELS[mode]} / ${ACCENT_LABELS[accent]}，点击切换`}
+              >
+                <Palette className="h-3 w-3" />
+                <span>
+                  {MODE_LABELS[mode]} · {ACCENT_LABELS[accent]}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[8.5rem]">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">亮暗</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={mode}
+                onValueChange={(value) => setMode(parseAppMode(value))}
+              >
+                {APP_MODES.map((id) => (
+                  <DropdownMenuRadioItem key={id} value={id} className="text-xs">
+                    {MODE_LABELS[id]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs text-muted-foreground">主题色</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={accent}
+                onValueChange={(value) => setAccent(parseAppAccent(value))}
+              >
+                {APP_ACCENTS.map((id) => (
+                  <DropdownMenuRadioItem key={id} value={id} className="text-xs gap-2">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: ACCENT_SWATCH[id] }}
+                    />
+                    {ACCENT_LABELS[id]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             variant="ghost"
             size="sm"

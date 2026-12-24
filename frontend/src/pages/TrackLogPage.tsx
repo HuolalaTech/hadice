@@ -34,6 +34,7 @@ import {
 } from '@/components/network/CollapsibleSplitPane'
 import { TrackLogJsonView } from '@/components/track-log/TrackLogJsonView'
 import { useDeviceStore } from '@/store/deviceStore'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import { useTrackLogFavoriteStore } from '@/store/trackLogFavoriteStore'
 import { useTrackLogStore } from '@/store/trackLogStore'
@@ -203,8 +204,8 @@ function TrackLogListPanel({
 }: {
   controls: SplitPaneControls
 }): React.JSX.Element {
-  const theme = useThemeStore((s) => s.theme)
-  const isDark = theme === 'dark'
+  const mode = useThemeStore((s) => s.mode)
+  const isDark = isDarkTheme(mode)
   const events = useTrackLogStore((s) => s.events)
   const selectedId = useTrackLogStore((s) => s.selectedId)
   const status = useTrackLogStore((s) => s.status)

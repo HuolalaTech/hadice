@@ -38,6 +38,7 @@ import { copyTextToClipboard } from '@/lib/clipboard'
 import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
 import { MONO_FONT_FAMILY } from '@/lib/utils'
 import type { MockConfig, MockRule, MockResponseMode, MockReplaceRule } from '@/types/hdc'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 
 interface MockConfigDialogProps {
@@ -827,7 +828,7 @@ function JsonBodyEditor({
   activeMatchIndex = 0,
   className
 }: JsonBodyEditorProps): React.JSX.Element {
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   const extensions = useMemo<Extension[]>(() => [
     json(),
     linter(preciseJsonLinter()),
@@ -843,7 +844,7 @@ function JsonBodyEditor({
         height="100%"
         width="100%"
         maxWidth="100%"
-        theme={theme}
+        theme={isDarkTheme(mode) ? 'dark' : 'light'}
         basicSetup={{
           lineNumbers: true,
           foldGutter: true,

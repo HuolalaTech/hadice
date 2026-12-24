@@ -14,6 +14,7 @@ import { openWebPeek } from '@/lib/open-web-peek'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { cn, MONO_FONT_FAMILY } from '@/lib/utils'
 import { useNetworkFavoriteStore } from '@/store/networkFavoriteStore'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import { buildSearchRegex, findSearchMatches, splitTextForHighlight } from '@/lib/network-search'
 import type { NetworkRequest } from '@/types/hdc'
@@ -751,7 +752,7 @@ function JsonBodyBlock({
   searchQuery?: string
   isRegexMode?: boolean
 }): React.JSX.Element {
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   const [text, setText] = useState(() => formatJSON(raw))
   const [copied, setCopied] = useState(false)
   const [folded, setFolded] = useState(false)
@@ -898,7 +899,7 @@ function JsonBodyBlock({
           maxHeight="480px"
           width="100%"
           maxWidth="100%"
-          theme={theme}
+          theme={isDarkTheme(mode) ? 'dark' : 'light'}
           editable={false}
           basicSetup={{
             lineNumbers: true,

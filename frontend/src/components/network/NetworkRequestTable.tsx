@@ -33,6 +33,7 @@ import { openWebPeek } from '@/lib/open-web-peek'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
+import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 import { useNetworkFavoriteStore } from '@/store/networkFavoriteStore'
 import { useDeviceStore } from '@/store/deviceStore'
@@ -774,7 +775,7 @@ export function NetworkRequestTable({
     : ''
   const [searchHistory, setSearchHistory] = useState(() => loadSearchHistory(searchHistoryKey))
   const [showSearchHistory, setShowSearchHistory] = useState(false)
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
   const favorites = useNetworkFavoriteStore(s => s.favorites)
   const favoritesFilterOn = useNetworkFavoriteStore(s => s.favoritesFilterOn)
   const setFavoritesFilterOn = useNetworkFavoriteStore(s => s.setFavoritesFilterOn)
@@ -1017,7 +1018,7 @@ export function NetworkRequestTable({
             <span
               key={pattern}
               className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-foreground dark:bg-white/10 dark:text-white"
-              style={theme === 'dark' ? { color: '#ffffff', WebkitTextFillColor: '#ffffff' } : undefined}
+              style={isDarkTheme(mode) ? { color: '#ffffff', WebkitTextFillColor: '#ffffff' } : undefined}
               title={pattern}
             >
               <span className="min-w-0 truncate whitespace-nowrap">{pattern}</span>
@@ -1057,7 +1058,7 @@ export function NetworkRequestTable({
             placeholder={urlExtractPatterns.length === 0 ? '正则提取 回车添加' : '添加…'}
             // WebView 下 input 字色常被系统样式盖掉；暗黑强制白色
             style={
-              theme === 'dark'
+              isDarkTheme(mode)
                 ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                 : undefined
             }
@@ -1208,7 +1209,7 @@ export function NetworkRequestTable({
                 }}
                 placeholder={isRegexMode ? '正则搜索 URL / Header / Body' : '搜索 URL / Header / Body（空格或逗号分隔）'}
                 style={
-                  theme === 'dark'
+                  isDarkTheme(mode)
                     ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                     : undefined
                 }
@@ -1335,7 +1336,7 @@ export function NetworkRequestTable({
                       }}
                       placeholder="输入正则后回车添加，如 _m=([^&]+)"
                       style={
-                        theme === 'dark'
+                        isDarkTheme(mode)
                           ? { color: '#ffffff', caretColor: '#ffffff', WebkitTextFillColor: '#ffffff' }
                           : undefined
                       }

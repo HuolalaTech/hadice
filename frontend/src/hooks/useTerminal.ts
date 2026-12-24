@@ -11,14 +11,14 @@ import { useThemeStore } from '@/store/themeStore'
 export function useTerminal(containerRef: React.RefObject<HTMLDivElement>) {
   const terminalInstanceRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
 
   // 初始化终端
   useEffect(() => {
     if (!containerRef.current) return
 
     const terminal = new Terminal({
-      theme: getTerminalTheme(theme),
+      theme: getTerminalTheme(mode),
       fontFamily: MONO_FONT_FAMILY,
       fontSize: 12,
       lineHeight: 1.25,
@@ -73,8 +73,8 @@ export function useTerminal(containerRef: React.RefObject<HTMLDivElement>) {
 
   useEffect(() => {
     terminalInstanceRef.current?.options &&
-      (terminalInstanceRef.current.options.theme = getTerminalTheme(theme))
-  }, [theme])
+      (terminalInstanceRef.current.options.theme = getTerminalTheme(mode))
+  }, [mode])
 
   return {
     terminal: terminalInstanceRef.current,

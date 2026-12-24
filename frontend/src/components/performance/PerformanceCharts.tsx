@@ -39,8 +39,8 @@ import { getChartChrome } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
 
 function useChartChrome() {
-  const theme = useThemeStore((s) => s.theme)
-  return useMemo(() => getChartChrome(theme), [theme])
+  const mode = useThemeStore((s) => s.mode)
+  return useMemo(() => getChartChrome(mode), [mode])
 }
 
 /**

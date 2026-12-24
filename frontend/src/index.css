@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* class 策略暗色：html/body 上的 .dark / .light */
+/* class 策略暗色：html/body 上的 .dark；二级强调色另挂 accent-* */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Tailwind 语义色 → CSS 变量（由 :root/.light/.dark 切换） */
@@ -103,6 +103,69 @@
 
   --scrollbar-thumb: oklch(0.708 0.015 286 / 0.28);
   --scrollbar-thumb-hover: oklch(0.708 0.015 286 / 0.48);
+}
+
+/* 二级色：默认沿用 main 的暖橙主色和冷灰面板；其余色保持高饱和主色，面板只留很淡倾向 */
+.accent-default { --app-primary: oklch(0.62 0.16 48); --app-primary-foreground: oklch(0.985 0.005 100); --app-ring: oklch(0.62 0.16 48); }
+.dark.accent-default { --app-primary: oklch(0.68 0.16 50); --app-primary-foreground: oklch(0.985 0.005 100); --app-ring: oklch(0.68 0.16 50); }
+.accent-ocean { --ah: 240; --sc: 0.01; --sc-dark: 0.008; --app-primary: oklch(0.58 0.14 240); --app-primary-foreground: oklch(0.99 0.01 240); --app-ring: oklch(0.58 0.14 240); }
+.accent-violet { --ah: 300; --sc: 0.01; --sc-dark: 0.008; --app-primary: oklch(0.56 0.18 300); --app-primary-foreground: oklch(0.99 0.01 300); --app-ring: oklch(0.56 0.18 300); }
+.accent-emerald { --ah: 155; --sc: 0.01; --sc-dark: 0.008; --app-primary: oklch(0.55 0.14 155); --app-primary-foreground: oklch(0.99 0.01 155); --app-ring: oklch(0.55 0.14 155); }
+.accent-teal { --ah: 190; --sc: 0.01; --sc-dark: 0.008; --app-primary: oklch(0.55 0.11 190); --app-primary-foreground: oklch(0.99 0.01 190); --app-ring: oklch(0.55 0.11 190); }
+.accent-amber { --ah: 70; --sc: 0.011; --sc-dark: 0.008; --app-primary: oklch(0.62 0.16 70); --app-primary-foreground: oklch(0.2 0.04 70); --app-ring: oklch(0.62 0.16 70); }
+.accent-coral { --ah: 35; --sc: 0.01; --sc-dark: 0.008; --app-primary: oklch(0.62 0.17 35); --app-primary-foreground: oklch(0.99 0.01 35); --app-ring: oklch(0.62 0.17 35); }
+.accent-rose { --ah: 10; --sc: 0.01; --sc-dark: 0.008; --app-primary: oklch(0.62 0.17 10); --app-primary-foreground: oklch(0.99 0.01 10); --app-ring: oklch(0.62 0.17 10); }
+.accent-graphite { --ah: 260; --sc: 0.006; --sc-dark: 0.006; --app-primary: oklch(0.4 0.02 260); --app-primary-foreground: oklch(0.99 0 0); --app-ring: oklch(0.4 0.02 260); }
+
+.light:is(.accent-ocean, .accent-violet, .accent-emerald, .accent-teal, .accent-amber, .accent-coral, .accent-rose, .accent-graphite) {
+  --app-background: oklch(0.982 var(--sc) var(--ah));
+  --app-foreground: oklch(0.2 0.012 var(--ah));
+  --app-card: oklch(0.997 calc(var(--sc) * 0.35) var(--ah));
+  --app-card-foreground: oklch(0.2 0.012 var(--ah));
+  --app-popover: oklch(0.997 calc(var(--sc) * 0.35) var(--ah));
+  --app-popover-foreground: oklch(0.2 0.012 var(--ah));
+  --app-secondary: oklch(0.952 calc(var(--sc) * 0.85) var(--ah));
+  --app-secondary-foreground: oklch(0.26 0.014 var(--ah));
+  --app-muted: oklch(0.952 calc(var(--sc) * 0.85) var(--ah));
+  --app-muted-foreground: oklch(0.46 0.016 var(--ah));
+  --app-accent: oklch(0.94 calc(var(--sc) * 0.95) var(--ah));
+  --app-accent-foreground: oklch(0.22 0.012 var(--ah));
+  --app-border: oklch(0.89 calc(var(--sc) * 0.55) var(--ah));
+  --app-input: oklch(0.875 calc(var(--sc) * 0.55) var(--ah));
+  --app-surface-subtle: oklch(0.968 calc(var(--sc) * 0.8) var(--ah));
+  --app-surface-elevated: oklch(0.997 calc(var(--sc) * 0.35) var(--ah));
+  --scrollbar-thumb: oklch(0.5 calc(var(--sc) * 0.5) var(--ah) / 0.3);
+  --scrollbar-thumb-hover: oklch(0.5 calc(var(--sc) * 0.5) var(--ah) / 0.5);
+}
+
+.dark.accent-ocean { --app-primary: oklch(0.72 0.13 240); --app-primary-foreground: oklch(0.16 0.03 240); --app-ring: oklch(0.72 0.13 240); }
+.dark.accent-violet { --app-primary: oklch(0.72 0.16 300); --app-primary-foreground: oklch(0.18 0.04 300); --app-ring: oklch(0.72 0.16 300); }
+.dark.accent-emerald { --app-primary: oklch(0.74 0.14 155); --app-primary-foreground: oklch(0.18 0.03 155); --app-ring: oklch(0.74 0.14 155); }
+.dark.accent-teal { --app-primary: oklch(0.74 0.11 190); --app-primary-foreground: oklch(0.18 0.03 190); --app-ring: oklch(0.74 0.11 190); }
+.dark.accent-amber { --app-primary: oklch(0.76 0.15 70); --app-primary-foreground: oklch(0.2 0.04 70); --app-ring: oklch(0.76 0.15 70); }
+.dark.accent-coral { --app-primary: oklch(0.74 0.15 35); --app-primary-foreground: oklch(0.2 0.04 35); --app-ring: oklch(0.74 0.15 35); }
+.dark.accent-rose { --app-primary: oklch(0.74 0.15 10); --app-primary-foreground: oklch(0.2 0.04 10); --app-ring: oklch(0.74 0.15 10); }
+.dark.accent-graphite { --app-primary: oklch(0.78 0.02 260); --app-primary-foreground: oklch(0.18 0.01 260); --app-ring: oklch(0.78 0.02 260); }
+
+.dark:is(.accent-ocean, .accent-violet, .accent-emerald, .accent-teal, .accent-amber, .accent-coral, .accent-rose, .accent-graphite) {
+  --app-background: oklch(0.145 calc(var(--sc-dark) * 0.7) var(--ah));
+  --app-foreground: oklch(0.96 0.006 var(--ah));
+  --app-card: oklch(0.195 calc(var(--sc-dark) * 0.85) var(--ah));
+  --app-card-foreground: oklch(0.96 0.006 var(--ah));
+  --app-popover: oklch(0.21 calc(var(--sc-dark) * 0.9) var(--ah));
+  --app-popover-foreground: oklch(0.96 0.006 var(--ah));
+  --app-secondary: oklch(0.255 calc(var(--sc-dark) * 0.95) var(--ah));
+  --app-secondary-foreground: oklch(0.96 0.006 var(--ah));
+  --app-muted: oklch(0.255 calc(var(--sc-dark) * 0.95) var(--ah));
+  --app-muted-foreground: oklch(0.7 0.012 var(--ah));
+  --app-accent: oklch(0.275 calc(var(--sc-dark) * 1) var(--ah));
+  --app-accent-foreground: oklch(0.96 0.006 var(--ah));
+  --app-border: oklch(0.3 calc(var(--sc-dark) * 0.8) var(--ah));
+  --app-input: oklch(0.31 calc(var(--sc-dark) * 0.8) var(--ah));
+  --app-surface-subtle: oklch(0.17 calc(var(--sc-dark) * 0.75) var(--ah));
+  --app-surface-elevated: oklch(0.225 calc(var(--sc-dark) * 0.9) var(--ah));
+  --scrollbar-thumb: oklch(0.708 calc(var(--sc-dark) * 0.5) var(--ah) / 0.28);
+  --scrollbar-thumb-hover: oklch(0.708 calc(var(--sc-dark) * 0.5) var(--ah) / 0.48);
 }
 
 /* 基础样式 */
@@ -217,7 +280,7 @@ th {
 .file-drop-target-active {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
-  background-color: oklch(0.65 0.15 50 / 0.1);
+  background-color: color-mix(in oklch, var(--app-primary) 12%, transparent);
 }
 
 

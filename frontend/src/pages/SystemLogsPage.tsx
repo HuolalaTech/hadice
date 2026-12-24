@@ -182,7 +182,7 @@ export function SystemLogsPage(): React.JSX.Element {
   // ── Terminal refs ──────────────────────────────────────────────────────────
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstanceRef = useRef<Terminal | null>(null)
-  const theme = useThemeStore((s) => s.theme)
+  const mode = useThemeStore((s) => s.mode)
 
   // 级别走前端过滤（不重启 hilog）；PID 仍走后端（会重启流）
   const backendFilters = useMemo(() => {
@@ -251,7 +251,7 @@ export function SystemLogsPage(): React.JSX.Element {
       if (!isTerminalHostReady(host)) return
 
       terminal = new Terminal({
-        theme: getTerminalTheme(useThemeStore.getState().theme),
+        theme: getTerminalTheme(useThemeStore.getState().mode),
         fontFamily: MONO_FONT_FAMILY,
         fontSize: 12,
         lineHeight: 1.25,
@@ -297,9 +297,9 @@ export function SystemLogsPage(): React.JSX.Element {
 
   useEffect(() => {
     if (terminalInstanceRef.current) {
-      terminalInstanceRef.current.options.theme = getTerminalTheme(theme)
+      terminalInstanceRef.current.options.theme = getTerminalTheme(mode)
     }
-  }, [theme])
+  }, [mode])
 
   // ── Auto-start stream when device is connected ──────────────────────────────
   const isMountedRef = useRef(true)
