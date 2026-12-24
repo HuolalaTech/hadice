@@ -86,6 +86,7 @@ type webViewMockMatchCondition struct {
 	Method      string            `json:"method"`
 	Headers     map[string]string `json:"headers"`
 	BodyPattern string            `json:"bodyPattern"`
+	BodyRegex   *bool             `json:"bodyRegex"`
 }
 
 type webViewMockResponseConfig struct {
@@ -856,9 +857,15 @@ func (c webViewMockConfig) matchReplaceRule(
 		if condition.Method != "" && !strings.EqualFold(condition.Method, method) {
 			continue
 		}
-		if condition.BodyPattern != "" &&
-			!matchesWebViewPattern(condition.BodyPattern, body, true) {
-			continue
+		bodyPattern := strings.TrimSpace(condition.BodyPattern)
+		if bodyPattern != "" {
+			bodyUseRegex := true
+			if condition.BodyRegex != nil {
+				bodyUseRegex = *condition.BodyRegex
+			}
+			if !matchesWebViewPattern(bodyPattern, body, bodyUseRegex) {
+				continue
+			}
 		}
 		if !matchWebViewHeaders(condition.Headers, headers) {
 			continue

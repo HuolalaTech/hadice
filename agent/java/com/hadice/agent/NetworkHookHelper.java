@@ -432,8 +432,9 @@ public class NetworkHookHelper {
                 continue;
             }
 
-            String bodyPattern = condition.optString("bodyPattern", "");
-            if (bodyPattern.length() > 0 && !matchesPatternOrLiteral(bodyPattern, body != null ? body : "")) {
+            String bodyPattern = condition.optString("bodyPattern", "").trim();
+            boolean bodyRegex = condition.optBoolean("bodyRegex", true);
+            if (bodyPattern.length() > 0 && !matchesPatternOrLiteral(bodyPattern, body != null ? body : "", bodyRegex)) {
                 lastMiss = "rule[" + i + "] body miss";
                 continue;
             }

@@ -161,6 +161,12 @@ func InjectABCWithOptions(deviceID, bundleName string, pid int, abcBytes []byte,
 	}
 	resumed = true
 	_, _ = ws.waitForResponse(200, 1500*time.Millisecond)
+
+	// 8. 注入完成后主动关闭调试器会话，避免 ArkTS VM 停留在调试模式影响主线程/RNOH 时序
+	_ = ws.SendJSON(map[string]interface{}{"id": 201, "method": "Debugger.disable"})
+	_, _ = ws.waitForResponse(201, 500*time.Millisecond)
+	_ = ws.SendJSON(map[string]interface{}{"id": 202, "method": "Runtime.disable"})
+	_, _ = ws.waitForResponse(202, 500*time.Millisecond)
 	return nil
 }
 

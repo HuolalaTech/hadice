@@ -28,6 +28,7 @@ import { HelpToggleButton } from '@/components/layout/HelpToggleButton'
 import { networkCaptureAPI } from '@/lib/hdc-api/network-capture'
 import { getNetworkRequestKey } from '@/lib/network-request-key'
 import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
+import { extractRpcBodyPattern } from '@/lib/mock-rule'
 import { hydrateAndroidCaptureApp } from '@/lib/capture-selected-app'
 import { useCaptureSelectedAppStore } from '@/store/captureSelectedAppStore'
 import type { NetworkRequest, AndroidCaptureStatus, AndroidApp, MockConfig, MockRule } from '@/types/hdc'
@@ -57,6 +58,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
   const [mockConfigDialogOpen, setMockConfigDialogOpen] = useState(false)
   const [mockConfigDraft, setMockConfigDraft] = useState<MockConfig | null>(null)
   const [mockInitialTestUrl, setMockInitialTestUrl] = useState('')
+  const [mockInitialTestBody, setMockInitialTestBody] = useState('')
   const { config: mockConfig, setConfig: setMockConfig } = useMockStore()
 
   // 记住上次抓包的应用（停止后保留，再次开始时可自动恢复 PID）
@@ -243,13 +245,17 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
       // Keep the original URL-like value as the label when URL parsing fails.
     }
 
+    const rpcHint = extractRpcBodyPattern(pathOnly, request.requestBody)
+
     return {
       id: `mock-rule-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
-      name: pathOnly,
+      name: rpcHint ? `${pathOnly} · ${rpcHint.label}` : pathOnly,
       enabled: true,
       matchCondition: {
         urlPattern,
-        urlRegex: false
+        urlRegex: false,
+        ...(request.method ? { method: request.method.toUpperCase() } : {}),
+        ...(rpcHint ? { bodyPattern: rpcHint.bodyPattern, bodyRegex: false } : {})
       },
       responseMode: 'replace',
       responseConfig: {
@@ -265,6 +271,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
     setSelectedRequest(request)
     const newRule = buildMockRuleFromRequest(request)
     setMockInitialTestUrl(request.fullUrl || request.url || '')
+    setMockInitialTestBody(request.requestBody || '')
     setMockConfigDraft({
       ...mockConfig,
       enabled: true,
@@ -737,6 +744,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
     setMockConfig(config)
     setMockConfigDraft(null)
     setMockInitialTestUrl('')
+    setMockInitialTestBody('')
     if (!deviceId || !captureStatus.isCapturing || !captureStatus.packageName) return
 
     networkCaptureAPI.PushAndroidMockConfigToClient(deviceId, captureStatus.packageName, JSON.stringify(config))
@@ -751,6 +759,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
     if (!open) {
       setMockConfigDraft(null)
       setMockInitialTestUrl('')
+      setMockInitialTestBody('')
     }
   }, [])
 
@@ -954,6 +963,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
                   captureEvent('android mock config opened')
                   setMockConfigDraft(null)
                   setMockInitialTestUrl('')
+                  setMockInitialTestBody('')
                   setMockConfigDialogOpen(true)
                 }}
                 className="gap-1.5 h-9"
@@ -1074,6 +1084,7 @@ export function AndroidNetworkCapturePage(): React.JSX.Element {
         config={mockConfigDraft || mockConfig}
         onConfigChange={handleMockConfigChange}
         initialTestUrl={mockInitialTestUrl}
+        initialTestBody={mockInitialTestBody}
       />
     </div>
   )

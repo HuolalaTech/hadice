@@ -68,14 +68,20 @@
         if (cond.method && String(cond.method).toUpperCase() !== method) continue
 
         if (cond.bodyPattern) {
-          const bp = String(cond.bodyPattern)
-          let bodyMatched = false
-          try {
-            bodyMatched = new RegExp(bp, 'i').test(body || '')
-          } catch (e) {
-            bodyMatched = (body || '').indexOf(bp) !== -1
+          const bp = String(cond.bodyPattern).trim()
+          if (bp) {
+            let bodyMatched = false
+            if (cond.bodyRegex === false) {
+              bodyMatched = (body || '').toLowerCase().indexOf(bp.toLowerCase()) !== -1
+            } else {
+              try {
+                bodyMatched = new RegExp(bp, 'i').test(body || '')
+              } catch (e) {
+                bodyMatched = (body || '').toLowerCase().indexOf(bp.toLowerCase()) !== -1
+              }
+            }
+            if (!bodyMatched) continue
           }
-          if (!bodyMatched) continue
         }
 
         return rule

@@ -699,12 +699,13 @@ export interface MockReplaceRule {
  * Mock 匹配条件（预留扩展）
  */
 export interface MockMatchCondition {
-  urlPattern: string // URL正则表达式（必需）
+  urlPattern: string // URL匹配规则（必需）
   urlRegex?: boolean // URL匹配是否按正则处理，默认 true 兼容旧规则
-  method?: string // HTTP方法（预留）
+  method?: string // HTTP方法过滤（可选，留空表示匹配全部）
   queryParams?: Record<string, string> // Query参数（预留）
   headers?: Record<string, string> // Header匹配（预留）
-  bodyPattern?: string // Body匹配（预留）
+  bodyPattern?: string // Body匹配规则（可选）
+  bodyRegex?: boolean // Body匹配是否按正则处理，默认 false（旧规则无此字段时后端按正则兼容）
 }
 
 /**

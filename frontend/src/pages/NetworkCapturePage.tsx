@@ -37,6 +37,7 @@ import { HarmonyProcessSelect } from '@/components/hiprofiler/HarmonyProcessSele
 import { HarmonyWebViewPanel } from '@/components/hiprofiler/HarmonyWebViewPanel'
 import { getNetworkRequestKey } from '@/lib/network-request-key'
 import { buildNetworkRequestUrl, escapeRegexLiteral } from '@/lib/network-url'
+import { extractRpcBodyPattern } from '@/lib/mock-rule'
 import { buildSearchRegex, findSearchMatches } from '@/lib/network-search'
 import { hydrateHarmonyCaptureApp } from '@/lib/capture-selected-app'
 import { useCaptureSelectedAppStore } from '@/store/captureSelectedAppStore'
@@ -127,6 +128,7 @@ export function NetworkCapturePage(): React.JSX.Element {
   const [mockConfigDialogOpen, setMockConfigDialogOpen] = useState(false)
   const [mockConfigDraft, setMockConfigDraft] = useState<MockConfig | null>(null)
   const [mockInitialTestUrl, setMockInitialTestUrl] = useState('')
+  const [mockInitialTestBody, setMockInitialTestBody] = useState('')
   const [localPort, setLocalPort] = useState(6100)
   const [devicePort, setDevicePort] = useState(35201)
   const [captureMode, setCaptureModeState] = useState<CaptureMode>(loadCaptureMode)
@@ -868,13 +870,17 @@ export function NetworkCapturePage(): React.JSX.Element {
       // URL 无法解析时保留原值，和安卓抓包的规则生成逻辑一致。
     }
 
+    const rpcHint = extractRpcBodyPattern(pathOnly, request.requestBody)
+
     return {
       id: `mock-rule-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
-      name: pathOnly,
+      name: rpcHint ? `${pathOnly} · ${rpcHint.label}` : pathOnly,
       enabled: true,
       matchCondition: {
         urlPattern,
-        urlRegex: true
+        urlRegex: true,
+        ...(request.method ? { method: request.method.toUpperCase() } : {}),
+        ...(rpcHint ? { bodyPattern: rpcHint.bodyPattern, bodyRegex: false } : {})
       },
       responseMode: 'replace',
       responseConfig: {
@@ -890,6 +896,7 @@ export function NetworkCapturePage(): React.JSX.Element {
     setSelectedRequest(request)
     const newRule = buildMockRuleFromRequest(request)
     setMockInitialTestUrl(buildNetworkRequestUrl(request))
+    setMockInitialTestBody(request.requestBody || '')
     setMockConfigDraft({
       ...mockConfig,
       enabled: true,
@@ -907,6 +914,7 @@ export function NetworkCapturePage(): React.JSX.Element {
     setMockConfig(config)
     setMockConfigDraft(null)
     setMockInitialTestUrl('')
+    setMockInitialTestBody('')
     if (selectedDevice && (captureMode === 'arkhook' || isArkHookActive)) {
       networkCaptureAPI.PushArkHookMockConfig(selectedDevice.connectKey, JSON.stringify(config)).catch((error) => {
         console.warn('[NetworkCapturePage] 推送 ArkHook Mock 配置失败:', error)
@@ -919,6 +927,7 @@ export function NetworkCapturePage(): React.JSX.Element {
     if (!open) {
       setMockConfigDraft(null)
       setMockInitialTestUrl('')
+      setMockInitialTestBody('')
     }
   }, [])
 
@@ -1298,6 +1307,7 @@ export function NetworkCapturePage(): React.JSX.Element {
                     )
                     setMockConfigDraft(null)
                     setMockInitialTestUrl('')
+                    setMockInitialTestBody('')
                     setMockConfigDialogOpen(true)
                   }}
                   className="gap-1.5 h-9"
@@ -1441,6 +1451,7 @@ export function NetworkCapturePage(): React.JSX.Element {
         config={mockConfigDraft || mockConfig}
         onConfigChange={handleMockConfigChange}
         initialTestUrl={mockInitialTestUrl}
+        initialTestBody={mockInitialTestBody}
       />
     </div>
   )

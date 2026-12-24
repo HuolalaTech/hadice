@@ -5,7 +5,18 @@ import { RangeSetBuilder, type Extension } from '@codemirror/state'
 import { json } from '@codemirror/lang-json'
 import { foldAll, syntaxTree, unfoldAll } from '@codemirror/language'
 import { linter, type Diagnostic, type LintSource } from '@codemirror/lint'
-import { Check, ChevronsDownUp, ChevronsUpDown, Copy, Plus, Trash2, TestTube, XCircle } from 'lucide-react'
+import {
+  Check,
+  CheckCircle2,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Copy,
+  HelpCircle,
+  Plus,
+  TestTube,
+  Trash2,
+  XCircle
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -17,15 +28,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/components/ui/table'
 import {
   Select,
   SelectContent,
@@ -47,6 +49,58 @@ interface MockConfigDialogProps {
   config: MockConfig
   onConfigChange: (config: MockConfig) => void
   initialTestUrl?: string
+  initialTestBody?: string
+}
+
+const HTTP_METHODS = ['ALL', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH'] as const
+
+interface MatchTestResult {
+  matched: boolean
+  reason: string
+}
+
+function evaluateRuleMatch(
+  rule: MockRule,
+  testUrl: string,
+  testBody: string
+): MatchTestResult | null {
+  const url = testUrl.trim()
+  const urlPattern = rule.matchCondition.urlPattern.trim()
+  if (!url) return null
+  if (!urlPattern) return { matched: false, reason: 'URL 匹配规则为空' }
+
+  const urlRegex = rule.matchCondition.urlRegex ?? false
+  try {
+    const urlMatched = urlRegex
+      ? new RegExp(urlPattern, 'i').test(url)
+      : url.toLowerCase().includes(urlPattern.toLowerCase())
+    if (!urlMatched) {
+      return { matched: false, reason: 'URL 不匹配' }
+    }
+  } catch {
+    return { matched: false, reason: 'URL 正则语法错误' }
+  }
+
+  const bodyPattern = (rule.matchCondition.bodyPattern || '').trim()
+  if (bodyPattern) {
+    const bodyRegex = rule.matchCondition.bodyRegex ?? false
+    const body = testBody || ''
+    try {
+      const bodyMatched = bodyRegex
+        ? new RegExp(bodyPattern, 'i').test(body)
+        : body.toLowerCase().includes(bodyPattern.toLowerCase())
+      if (!bodyMatched) {
+        return { matched: false, reason: 'URL 匹配，但 Body 不匹配' }
+      }
+    } catch {
+      return { matched: false, reason: 'Body 正则语法错误' }
+    }
+  }
+
+  return {
+    matched: true,
+    reason: bodyPattern ? 'URL 与 Body 均匹配' : 'URL 匹配成功'
+  }
 }
 
 /**
@@ -57,54 +111,63 @@ export function MockConfigDialog({
   onOpenChange,
   config,
   onConfigChange,
-  initialTestUrl
+  initialTestUrl,
+  initialTestBody
 }: MockConfigDialogProps): React.JSX.Element {
   const [localConfig, setLocalConfig] = useState<MockConfig>(config)
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null)
-  const [isAdding, setIsAdding] = useState(false)
   const [testUrl, setTestUrl] = useState('')
+  const [testBody, setTestBody] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
 
   // 当弹窗打开时，同步配置（只在打开时同步，避免循环更新）
   useEffect(() => {
     if (open) {
       setLocalConfig(config)
-      setSelectedRuleId(initialTestUrl && config.rules.length > 0 ? config.rules[config.rules.length - 1].id : null)
-      setIsAdding(false)
+      if (initialTestUrl && config.rules.length > 0) {
+        setSelectedRuleId(config.rules[config.rules.length - 1].id)
+      } else if (config.rules.length > 0) {
+        setSelectedRuleId(config.rules[0].id)
+      } else {
+        setSelectedRuleId(null)
+      }
       setTestUrl(initialTestUrl || '')
+      setTestBody(initialTestBody || '')
     }
-  }, [open, initialTestUrl]) // 只在打开时同步，避免编辑中被外部配置覆盖
+  }, [open, initialTestUrl, initialTestBody])
 
   // 当弹窗关闭时，重置状态
   useEffect(() => {
     if (!open) {
-      setLocalConfig(config) // 关闭时同步一次，确保下次打开时是最新的配置
+      setLocalConfig(config)
+      setHelpOpen(false)
     }
   }, [open, config])
 
-  // 生成下一个规则名称
   const getNextRuleName = useCallback((rules: MockRule[]): string => {
     const maxNum = rules.reduce((max, rule) => {
       const match = rule.name.match(/^规则(\d+)$/)
       if (match) {
-        const num = parseInt(match[1], 10)
-        return Math.max(max, num)
+        return Math.max(max, parseInt(match[1], 10))
       }
       return max
     }, 0)
     return `规则${maxNum + 1}`
   }, [])
 
-  // 生成规则ID
   const generateRuleId = (): string => {
-    return `mock-rule-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+    return `mock-rule-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
   }
 
-  // 获取选中的规则
   const selectedRule = selectedRuleId
-    ? localConfig.rules.find((r) => r.id === selectedRuleId)
+    ? localConfig.rules.find((r) => r.id === selectedRuleId) ?? null
     : null
 
-  // 更新规则
+  const enabledCount = useMemo(
+    () => localConfig.rules.filter((r) => r.enabled).length,
+    [localConfig.rules]
+  )
+
   const updateRule = useCallback((ruleId: string, updates: Partial<MockRule>): void => {
     setLocalConfig((prev) => ({
       ...prev,
@@ -112,18 +175,22 @@ export function MockConfigDialog({
     }))
   }, [])
 
-  // 添加新规则
   const handleAddRule = (): void => {
     const newRule: MockRule = {
       id: generateRuleId(),
       name: getNextRuleName(localConfig.rules),
-      enabled: false,
+      enabled: true,
       matchCondition: {
         urlPattern: '',
-        urlRegex: false
+        urlRegex: false,
+        bodyPattern: '',
+        bodyRegex: false
       },
       responseMode: 'replace',
       responseConfig: {
+        statusCode: 200,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: '',
         replaceRules: []
       }
     }
@@ -132,82 +199,73 @@ export function MockConfigDialog({
       rules: [...prev.rules, newRule]
     }))
     setSelectedRuleId(newRule.id)
-    setIsAdding(true)
   }
 
-  // 删除规则
   const handleDeleteRule = (ruleId: string): void => {
-    setLocalConfig((prev) => ({
-      ...prev,
-      rules: prev.rules.filter((r) => r.id !== ruleId)
-    }))
-    if (selectedRuleId === ruleId) {
-      setSelectedRuleId(null)
-      setIsAdding(false)
-    }
+    setLocalConfig((prev) => {
+      const nextRules = prev.rules.filter((r) => r.id !== ruleId)
+      if (selectedRuleId === ruleId) {
+        setSelectedRuleId(nextRules.length > 0 ? nextRules[0].id : null)
+      }
+      return { ...prev, rules: nextRules }
+    })
   }
 
-  // 切换规则启用状态
   const handleToggleRuleEnabled = (ruleId: string, enabled: boolean): void => {
     updateRule(ruleId, { enabled })
   }
 
-  // 选择规则
-  const handleSelectRule = (ruleId: string): void => {
-    setSelectedRuleId(ruleId)
-    setIsAdding(false)
-  }
-
-  // 测试 URL 匹配
-  const handleTestUrlMatch = (urlPattern: string, urlRegex: boolean): void => {
-    if (!testUrl.trim()) {
-      toast.error('请输入测试 URL')
-      return
-    }
-    if (!urlPattern.trim()) {
-      toast.error('请输入 URL 匹配规则')
-      return
-    }
-
-    try {
-      const matches = urlRegex
-        ? new RegExp(urlPattern).test(testUrl)
-        : testUrl.includes(urlPattern)
-      if (matches) {
-        toast.success('URL 匹配成功')
-      } else {
-        toast.error('URL 不匹配')
-      }
-    } catch (error) {
-      toast.error('正则表达式格式错误')
-    }
-  }
-
-  // 保存配置
   const handleSave = (): void => {
-    // 验证配置
     for (const rule of localConfig.rules) {
-      if (!rule.matchCondition.urlPattern.trim()) {
-        toast.error(`规则 "${rule.name}" 的 URL 匹配规则不能为空`)
+      const trimmedUrl = rule.matchCondition.urlPattern.trim()
+      if (!trimmedUrl) {
+        toast.error(`规则 "${rule.name || '未命名'}" 的 URL 匹配规则不能为空`)
+        setSelectedRuleId(rule.id)
         return
       }
+      if (rule.matchCondition.urlRegex) {
+        try {
+          new RegExp(trimmedUrl)
+        } catch {
+          toast.error(`规则 "${rule.name || '未命名'}" 的 URL 正则表达式语法错误`)
+          setSelectedRuleId(rule.id)
+          return
+        }
+      }
+      const trimmedBody = (rule.matchCondition.bodyPattern || '').trim()
+      if (trimmedBody && rule.matchCondition.bodyRegex) {
+        try {
+          new RegExp(trimmedBody)
+        } catch {
+          toast.error(`规则 "${rule.name || '未命名'}" 的 Body 正则表达式语法错误`)
+          setSelectedRuleId(rule.id)
+          return
+        }
+      }
       if (rule.responseMode === 'replace' && !rule.responseConfig.body) {
-        toast.warning(`规则 "${rule.name}" 的响应体为空，将返回空响应`)
+        toast.warning(`规则 "${rule.name || '未命名'}" 的响应体为空，将返回空响应`)
       }
     }
 
-    // 计算 enabled 状态（至少有一个规则启用）
     const hasEnabledRule = localConfig.rules.some((r) => r.enabled)
     const finalConfig: MockConfig = {
       ...localConfig,
       enabled: hasEnabledRule,
-      rules: localConfig.rules.map((rule) => ({
-        ...rule,
-        matchCondition: {
-          ...rule.matchCondition,
-          urlRegex: rule.matchCondition.urlRegex ?? false
+      rules: localConfig.rules.map((rule) => {
+        const cleanedBodyPattern = (rule.matchCondition.bodyPattern || '').trim()
+        const cleanedMethod = (rule.matchCondition.method || '').trim().toUpperCase()
+        return {
+          ...rule,
+          matchCondition: {
+            ...rule.matchCondition,
+            urlPattern: rule.matchCondition.urlPattern.trim(),
+            urlRegex: rule.matchCondition.urlRegex ?? false,
+            method: cleanedMethod && cleanedMethod !== 'ALL' ? cleanedMethod : undefined,
+            bodyPattern: cleanedBodyPattern || undefined,
+            bodyRegex: cleanedBodyPattern ? (rule.matchCondition.bodyRegex ?? false) : undefined
+          }
         }
-      }))
+      })
     }
 
     onConfigChange(finalConfig)
@@ -215,169 +273,294 @@ export function MockConfigDialog({
     onOpenChange(false)
   }
 
-  // 取消
   const handleCancel = (): void => {
     setLocalConfig(config)
-    setSelectedRuleId(null)
-    setIsAdding(false)
     onOpenChange(false)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-[95vw] h-[90vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>HTTP Mock 配置</DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="w-[96vw] max-w-[96vw] h-[92vh] max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden">
+          {/* 顶栏 */}
+          <DialogHeader className="px-4 py-2.5 border-b flex-row items-center justify-between space-y-0 shrink-0 pr-10">
+            <div className="flex items-center gap-2">
+              <DialogTitle className="text-sm font-semibold">HTTP Mock 配置</DialogTitle>
+              <Button
+                type="button"
+                data-button-id="mock-help"
+                data-button-label="Mock 使用教程"
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 rounded-full text-muted-foreground hover:text-foreground"
+                title="查看 Mock 使用教程"
+                aria-label="查看 Mock 使用教程"
+                onClick={() => setHelpOpen(true)}
+              >
+                <HelpCircle className="h-4 w-4" />
+              </Button>
+              <span className="text-xs text-muted-foreground tabular-nums ml-1">
+                已启用 {enabledCount} / {localConfig.rules.length}
+              </span>
+            </div>
+          </DialogHeader>
 
-        <div className="flex-1 flex gap-3 min-h-0">
-          {/* 左侧：规则列表 */}
-          <div className="w-[32%] flex flex-col border-r pr-3">
-            <ScrollArea className="flex-1">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[90px] whitespace-nowrap">启用</TableHead>
-                    <TableHead className="w-[30%]">规则名</TableHead>
-                    <TableHead className="w-[70%]">规则</TableHead>
-                    <TableHead className="w-[60px] whitespace-nowrap">操作</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {localConfig.rules.map((rule) => (
-                    <TableRow
-                      key={rule.id}
-                      className={`cursor-pointer ${
-                        selectedRuleId === rule.id ? 'bg-primary/10' : ''
-                      }`}
-                      onClick={() => handleSelectRule(rule.id)}
-                    >
-                      <TableCell className="w-[90px]" onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={rule.enabled}
-                          onCheckedChange={(checked) =>
-                            handleToggleRuleEnabled(rule.id, checked === true)
-                          }
-                        />
-                      </TableCell>
-                      <TableCell className="w-[30%] font-mono text-xs break-words max-w-0" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-                        <div className="break-words">{rule.name}</div>
-                      </TableCell>
-                      <TableCell className="w-[70%] font-mono text-xs break-words max-w-0" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-                        <div className="break-words">{rule.matchCondition.urlPattern || '(空)'}</div>
-                      </TableCell>
-                      <TableCell className="w-[60px]" onClick={(e) => e.stopPropagation()}>
-                        <Button data-button-id="delete-rule" data-button-label="删除规则" title="删除规则" aria-label="删除规则"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 w-8 p-0"
-                          onClick={() => handleDeleteRule(rule.id)}
+          {/* 主体：左侧规则列表 + 右侧规则编辑 */}
+          <div className="flex-1 flex min-h-0 overflow-hidden">
+            {/* 左侧：紧凑规则列表（带列头、清晰启用状态、常驻删除按钮） */}
+            <div className="w-[32%] min-w-[320px] max-w-[440px] shrink-0 flex flex-col border-r bg-muted/20 min-h-0">
+              <div className="px-3 py-2 border-b flex items-center justify-between shrink-0">
+                <span className="text-xs font-medium text-foreground">规则列表</span>
+                <Button
+                  type="button"
+                  data-button-id="add-mock-rule"
+                  data-button-label="新建规则"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-xs gap-1"
+                  onClick={handleAddRule}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>新建</span>
+                </Button>
+              </div>
+
+              {/* 列表列头 */}
+              <div className="grid grid-cols-[44px_minmax(0,1fr)_40px] items-center gap-1.5 px-3 py-1.5 border-b bg-muted/40 text-[11px] font-medium text-muted-foreground shrink-0 select-none">
+                <span className="text-center">启用</span>
+                <span>规则名 / 接口</span>
+                <span className="text-center">操作</span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="divide-y divide-border/60">
+                  {localConfig.rules.length === 0 ? (
+                    <div className="px-3 py-10 text-center space-y-2">
+                      <p className="text-xs text-muted-foreground">暂无 Mock 规则</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs gap-1"
+                        onClick={handleAddRule}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>新建第一条规则</span>
+                      </Button>
+                    </div>
+                  ) : (
+                    localConfig.rules.map((rule) => {
+                      const isSelected = selectedRuleId === rule.id
+                      const hasBody = Boolean(rule.matchCondition.bodyPattern?.trim())
+                      const methodLabel = rule.matchCondition.method?.trim().toUpperCase()
+                      return (
+                        <div
+                          key={rule.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setSelectedRuleId(rule.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setSelectedRuleId(rule.id)
+                            }
+                          }}
+                          className={`grid grid-cols-[44px_minmax(0,1fr)_40px] items-center gap-1.5 px-3 py-2 cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-primary/10'
+                              : 'hover:bg-muted/60'
+                          }`}
                         >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  <TableRow
-                    className="cursor-pointer hover:bg-secondary/50"
-                    onClick={handleAddRule}
-                  >
-                    <TableCell colSpan={4} className="text-center text-muted-foreground">
-                      <div className="flex items-center justify-center gap-2">
-                        <Plus className="h-4 w-4" />
-                        <span>增加 mock 规则</span>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </ScrollArea>
-          </div>
+                          {/* 启用勾选框 */}
+                          <div
+                            className="flex flex-col items-center justify-center gap-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Checkbox
+                              checked={rule.enabled}
+                              onCheckedChange={(checked) =>
+                                handleToggleRuleEnabled(rule.id, checked === true)
+                              }
+                              aria-label={`启用规则 ${rule.name}`}
+                            />
+                            <span
+                              className={`text-[10px] leading-none ${
+                                rule.enabled
+                                  ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                                  : 'text-muted-foreground/70'
+                              }`}
+                            >
+                              {rule.enabled ? '开' : '关'}
+                            </span>
+                          </div>
 
-          {/* 右侧：规则详情 */}
-          <div className="flex-1 flex flex-col min-w-0">
-            {selectedRule ? (
-              <MockRuleDetail
-                rule={selectedRule}
-                isAdding={isAdding}
-                testUrl={testUrl}
-                onRuleChange={(updates) => updateRule(selectedRule.id, updates)}
-                onTestUrlChange={setTestUrl}
-                onTestUrlMatch={handleTestUrlMatch}
-              />
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                <div className="text-center">
-                  <p className="text-sm">请选择一个规则查看详情</p>
-                  <p className="text-xs mt-2">或点击左侧 "+ 增加 mock 规则" 添加新规则</p>
+                          {/* 规则名 + 接口 URL + 标签 */}
+                          <div className={`min-w-0 space-y-0.5 ${rule.enabled ? '' : 'opacity-65'}`}>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="text-xs font-medium text-foreground truncate flex-1"
+                                title={rule.name}
+                              >
+                                {rule.name || '(未命名)'}
+                              </span>
+                              {rule.responseMode === 'override' && (
+                                <span className="shrink-0 text-[10px] px-1 py-0.5 rounded bg-secondary text-secondary-foreground leading-none">
+                                  局部
+                                </span>
+                              )}
+                              {hasBody && (
+                                <span
+                                  className="shrink-0 font-mono text-[10px] px-1 py-0.5 rounded bg-primary/15 text-primary leading-none"
+                                  title={`Body 匹配: ${rule.matchCondition.bodyPattern}`}
+                                >
+                                  Body
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {methodLabel && methodLabel !== 'ALL' && (
+                                <span className="shrink-0 font-mono text-[10px] font-semibold text-muted-foreground">
+                                  {methodLabel}
+                                </span>
+                              )}
+                              <span
+                                className="font-mono text-[11px] text-muted-foreground break-all line-clamp-2"
+                                title={rule.matchCondition.urlPattern || '(未填写 URL)'}
+                              >
+                                {rule.matchCondition.urlPattern || '(未填写 URL)'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* 操作：常驻删除按钮 */}
+                          <div className="flex items-center justify-center">
+                            <Button
+                              type="button"
+                              data-button-id="delete-rule"
+                              data-button-label="删除规则"
+                              title="删除规则"
+                              aria-label="删除规则"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDeleteRule(rule.id)
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
                 </div>
               </div>
-            )}
-          </div>
-        </div>
+            </div>
 
-        {/* 底部按钮 */}
-        <div className="flex justify-end gap-2 pt-3 border-t">
-          <Button data-button-id="cancel" data-button-label="取消" variant="outline" onClick={handleCancel}>
-            取消
-          </Button>
-          <Button data-button-id="save-config" data-button-label="保存配置" onClick={handleSave}>保存配置</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+            {/* 右侧：规则详情编辑 */}
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
+              {selectedRule ? (
+                <MockRuleDetail
+                  rule={selectedRule}
+                  testUrl={testUrl}
+                  testBody={testBody}
+                  onRuleChange={(updates) => updateRule(selectedRule.id, updates)}
+                  onTestUrlChange={setTestUrl}
+                  onTestBodyChange={setTestBody}
+                />
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground gap-2">
+                  <p className="text-sm">选择左侧规则进行编辑</p>
+                  <p className="text-xs">或点击「新建」添加一条 Mock 规则</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 底部操作栏 */}
+          <div className="px-4 py-2.5 border-t bg-muted/10 flex items-center justify-between shrink-0">
+            <span className="text-xs text-muted-foreground">
+              保存后自动同步到当前抓包设备，勾选即生效
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                data-button-id="cancel"
+                data-button-label="取消"
+                variant="outline"
+                size="sm"
+                className="h-8 px-3 text-xs"
+                onClick={handleCancel}
+              >
+                取消
+              </Button>
+              <Button
+                type="button"
+                data-button-id="save-config"
+                data-button-label="保存配置"
+                size="sm"
+                className="h-8 px-4 text-xs"
+                onClick={handleSave}
+              >
+                保存配置
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Mock 详细使用教程弹窗 */}
+      <MockTutorialDialog open={helpOpen} onOpenChange={setHelpOpen} />
+    </>
   )
 }
 
 /**
- * Mock 规则详情组件
+ * Mock 规则详情编辑组件
  */
 interface MockRuleDetailProps {
   rule: MockRule
-  isAdding: boolean
   testUrl: string
+  testBody: string
   onRuleChange: (updates: Partial<MockRule>) => void
   onTestUrlChange: (url: string) => void
-  onTestUrlMatch: (urlPattern: string, urlRegex: boolean) => void
+  onTestBodyChange: (body: string) => void
 }
 
 function MockRuleDetail({
   rule,
-  isAdding,
   testUrl,
+  testBody,
   onRuleChange,
   onTestUrlChange,
-  onTestUrlMatch
+  onTestBodyChange
 }: MockRuleDetailProps): React.JSX.Element {
-  // 更新规则名称
-  const handleNameChange = (name: string): void => {
-    onRuleChange({ name })
-  }
+  const [showTestPanel, setShowTestPanel] = useState(false)
 
-  // 更新 URL 匹配规则
-  const handleUrlPatternChange = (urlPattern: string): void => {
+  const isUrlRegex = rule.matchCondition.urlRegex ?? false
+  const isBodyRegex = rule.matchCondition.bodyRegex ?? false
+  const currentMethod = (rule.matchCondition.method || 'ALL').toUpperCase()
+
+  const testResult = useMemo(
+    () => (showTestPanel ? evaluateRuleMatch(rule, testUrl, testBody) : null),
+    [showTestPanel, rule, testUrl, testBody]
+  )
+
+  const handleMatchChange = (updates: Partial<MockRule['matchCondition']>): void => {
     onRuleChange({
       matchCondition: {
         ...rule.matchCondition,
-        urlPattern
+        ...updates
       }
     })
   }
 
-  const handleUrlRegexChange = (urlRegex: boolean): void => {
-    onRuleChange({
-      matchCondition: {
-        ...rule.matchCondition,
-        urlRegex
-      }
-    })
-  }
-
-  // 更新响应模式
   const handleResponseModeChange = (mode: MockResponseMode): void => {
     onRuleChange({ responseMode: mode })
   }
 
-  // 更新替换模式配置
   const handleReplaceConfigChange = (updates: Partial<MockRule['responseConfig']>): void => {
     onRuleChange({
       responseConfig: {
@@ -387,7 +570,6 @@ function MockRuleDetail({
     })
   }
 
-  // 更新覆盖模式配置
   const handleOverrideConfigChange = (replaceRules: MockReplaceRule[]): void => {
     onRuleChange({
       responseConfig: {
@@ -397,32 +579,27 @@ function MockRuleDetail({
     })
   }
 
-  // 添加替换规则
   const handleAddReplaceRule = (): void => {
     const newRule: MockReplaceRule = {
-      id: `replace-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      id: `replace-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
       pattern: '',
       replacement: ''
     }
-    const currentRules = rule.responseConfig.replaceRules || []
-    handleOverrideConfigChange([...currentRules, newRule])
+    handleOverrideConfigChange([...(rule.responseConfig.replaceRules || []), newRule])
   }
 
-  // 删除替换规则
   const handleDeleteReplaceRule = (id: string): void => {
-    const currentRules = rule.responseConfig.replaceRules || []
-    handleOverrideConfigChange(currentRules.filter((r) => r.id !== id))
-  }
-
-  // 更新替换规则
-  const handleUpdateReplaceRule = (id: string, updates: Partial<MockReplaceRule>): void => {
-    const currentRules = rule.responseConfig.replaceRules || []
     handleOverrideConfigChange(
-      currentRules.map((r) => (r.id === id ? { ...r, ...updates } : r))
+      (rule.responseConfig.replaceRules || []).filter((r) => r.id !== id)
     )
   }
 
-  // 格式化 JSON
+  const handleUpdateReplaceRule = (id: string, updates: Partial<MockReplaceRule>): void => {
+    handleOverrideConfigChange(
+      (rule.responseConfig.replaceRules || []).map((r) => (r.id === id ? { ...r, ...updates } : r))
+    )
+  }
+
   const handleFormatJson = (): void => {
     try {
       const parsed = JSON.parse(rule.responseConfig.body || '{}')
@@ -433,107 +610,200 @@ function MockRuleDetail({
     }
   }
 
-  const isRegexMode = rule.matchCondition.urlRegex ?? false
-
   return (
-    <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
-      <div className="w-full max-w-full min-w-0 space-y-3 pr-3 overflow-x-hidden">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+      {/* 顶行：规则名称 + 响应模式切换 */}
+      <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0">
+        <Input
+          value={rule.name}
+          onChange={(e) => onRuleChange({ name: e.target.value })}
+          placeholder="规则名称"
+          className="h-8 text-sm font-medium flex-1 min-w-0"
+        />
+        <div
+          className="inline-flex items-center rounded-md bg-muted p-0.5 shrink-0"
+          role="group"
+          aria-label="响应模式"
+        >
+          <button
+            type="button"
+            onClick={() => handleResponseModeChange('replace')}
+            className={`px-2.5 py-1 text-xs rounded-sm transition-colors ${
+              rule.responseMode === 'replace'
+                ? 'bg-background text-foreground font-medium shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            替换响应
+          </button>
+          <button
+            type="button"
+            onClick={() => handleResponseModeChange('override')}
+            className={`px-2.5 py-1 text-xs rounded-sm transition-colors ${
+              rule.responseMode === 'override'
+                ? 'bg-background text-foreground font-medium shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            局部替换
+          </button>
+        </div>
+      </div>
+
+      {/* 匹配条件区：URL + Method + Body + 可折叠测试条 */}
+      <div className="px-4 py-2.5 border-b bg-muted/15 space-y-2 shrink-0">
+        {/* 行 1：Method + URL 匹配 */}
         <div className="flex items-center gap-2 min-w-0">
-          <label className="text-sm font-medium whitespace-nowrap w-[130px]">规则名称:</label>
-          <Input
-            value={rule.name}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="规则1"
-            className="flex-1 min-w-0"
-          />
+          <Select
+            value={currentMethod}
+            onValueChange={(value) =>
+              handleMatchChange({ method: value === 'ALL' ? undefined : value })
+            }
+          >
+            <SelectTrigger className="w-[84px] h-8 text-xs font-mono shrink-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {HTTP_METHODS.map((m) => (
+                <SelectItem key={m} value={m} className="text-xs font-mono">
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <div className="relative flex-1 min-w-0">
+            <Input
+              value={rule.matchCondition.urlPattern}
+              onChange={(e) => handleMatchChange({ urlPattern: e.target.value })}
+              placeholder="URL 关键词或正则，如 https://api.example.com/v1/user"
+              className="h-8 font-mono text-xs pr-14 min-w-0"
+            />
+            <button
+              type="button"
+              onClick={() => handleMatchChange({ urlRegex: !isUrlRegex })}
+              title={isUrlRegex ? '当前为正则匹配，点击切换为关键词包含' : '当前为关键词包含，点击切换为正则匹配'}
+              className={`absolute right-1.5 top-1/2 -translate-y-1/2 h-6 px-1.5 rounded text-[11px] font-medium transition-colors ${
+                isUrlRegex
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              正则
+            </button>
+          </div>
+
+          <Button
+            type="button"
+            data-button-id="test-url"
+            data-button-label="测试匹配"
+            variant={showTestPanel ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => setShowTestPanel((v) => !v)}
+            className="h-8 px-2.5 text-xs gap-1.5 shrink-0"
+          >
+            <TestTube className="h-3.5 w-3.5" />
+            <span>测试</span>
+          </Button>
         </div>
 
-        <div className="border rounded-md p-3 bg-secondary/30 min-w-0 overflow-hidden">
-          <div className="mb-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <label className="text-sm font-medium whitespace-nowrap w-[160px]">URL匹配规则:</label>
-              <div className="relative flex-1 min-w-0">
-                <Input
-                  value={rule.matchCondition.urlPattern}
-                  onChange={(e) => handleUrlPatternChange(e.target.value)}
-                  placeholder="https://test.api.com/path"
-                  className="font-mono pr-20 min-w-0"
-                />
-                <label className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">
-                  <Checkbox
-                    id="url-regex-mode"
-                    checked={isRegexMode}
-                    onCheckedChange={(checked) => handleUrlRegexChange(checked === true)}
-                    className="h-4 w-4"
-                  />
-                  正则
-                </label>
-              </div>
-            </div>
+        {/* 行 2：Body 匹配（解决统一 /api 网关误伤问题） */}
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-[84px] shrink-0 text-xs text-muted-foreground text-right pr-1 select-none">
+            Body 匹配
+          </span>
+          <div className="relative flex-1 min-w-0">
+            <Input
+              value={rule.matchCondition.bodyPattern || ''}
+              onChange={(e) => handleMatchChange({ bodyPattern: e.target.value })}
+              placeholder="可选：按请求体关键词过滤（如 user.getProfile，统一 /api 网关建议填写）"
+              className="h-8 font-mono text-xs pr-14 min-w-0"
+            />
+            <button
+              type="button"
+              onClick={() => handleMatchChange({ bodyRegex: !isBodyRegex })}
+              title={isBodyRegex ? '当前为正则匹配，点击切换为关键词包含' : '当前为关键词包含，点击切换为正则匹配'}
+              className={`absolute right-1.5 top-1/2 -translate-y-1/2 h-6 px-1.5 rounded text-[11px] font-medium transition-colors ${
+                isBodyRegex
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              正则
+            </button>
           </div>
-          <div className="flex items-center gap-2 min-w-0">
-            <label className="text-sm font-medium whitespace-nowrap w-[160px]">测试URL:</label>
-            <div className="flex items-center gap-2 flex-1 min-w-0">
+        </div>
+
+        {/* 可折叠匹配测试区 */}
+        {showTestPanel && (
+          <div className="pt-1.5 border-t border-border/60 space-y-1.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-[84px] shrink-0 text-xs text-muted-foreground text-right pr-1">
+                测试 URL
+              </span>
               <Input
                 value={testUrl}
                 onChange={(e) => onTestUrlChange(e.target.value)}
-                placeholder="输入测试 URL"
-                className="flex-1 min-w-0"
+                placeholder="粘贴完整请求 URL 验证是否命中"
+                className="h-7 font-mono text-xs flex-1 min-w-0"
               />
-              <Button data-button-id="test-url" data-button-label="测试"
-                variant="outline"
-                size="sm"
-                onClick={() => onTestUrlMatch(rule.matchCondition.urlPattern, isRegexMode)}
-                className="h-10 gap-2"
-              >
-                <TestTube className="h-4 w-4" />
-                <span>测试</span>
-              </Button>
+              {testResult && (
+                <span
+                  className={`shrink-0 inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded ${
+                    testResult.matched
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                      : 'bg-destructive/15 text-destructive'
+                  }`}
+                >
+                  {testResult.matched ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <XCircle className="h-3.5 w-3.5" />
+                  )}
+                  <span>{testResult.reason}</span>
+                </span>
+              )}
             </div>
+            {(rule.matchCondition.bodyPattern?.trim() || testBody) && (
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-[84px] shrink-0 text-xs text-muted-foreground text-right pr-1">
+                  测试 Body
+                </span>
+                <Input
+                  value={testBody}
+                  onChange={(e) => onTestBodyChange(e.target.value)}
+                  placeholder="粘贴请求 Body 验证 Body 规则"
+                  className="h-7 font-mono text-xs flex-1 min-w-0"
+                />
+              </div>
+            )}
           </div>
-        </div>
+        )}
+      </div>
 
-        <div className="border rounded-md p-3 bg-secondary/30 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-medium">响应配置</div>
-          </div>
-        {/* 暂时隐藏修改模式下拉菜单，默认使用替换模式
-            <Select
-              value={rule.responseMode}
-              onValueChange={(value) => handleResponseModeChange(value as MockResponseMode)}
-            >
-              <SelectTrigger className="w-auto">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="replace">替换模式: 直接返回预设响应，不发送真实请求</SelectItem>
-                <SelectItem value="override">覆盖模式: 发送真实请求，修改响应内容后返回</SelectItem>
-              </SelectContent>
-            </Select>
-            */}
-          {rule.responseMode === 'replace' ? (
-            <ReplaceModeConfig
-              config={rule.responseConfig}
-              onConfigChange={handleReplaceConfigChange}
-              onFormatJson={handleFormatJson}
-            />
-          ) : (
-            <OverrideModeConfig
-              replaceRules={rule.responseConfig.replaceRules || []}
-              onReplaceRulesChange={handleOverrideConfigChange}
-              onAddRule={handleAddReplaceRule}
-              onDeleteRule={handleDeleteReplaceRule}
-              onUpdateRule={handleUpdateReplaceRule}
-            />
-          )}
-        </div>
+      {/* 响应配置区：占满剩余高度 */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        {rule.responseMode === 'replace' ? (
+          <ReplaceModeConfig
+            config={rule.responseConfig}
+            onConfigChange={handleReplaceConfigChange}
+            onFormatJson={handleFormatJson}
+          />
+        ) : (
+          <OverrideModeConfig
+            replaceRules={rule.responseConfig.replaceRules || []}
+            onAddRule={handleAddReplaceRule}
+            onDeleteRule={handleDeleteReplaceRule}
+            onUpdateRule={handleUpdateReplaceRule}
+          />
+        )}
       </div>
     </div>
   )
 }
 
 /**
- * 替换模式配置组件
+ * 替换模式配置组件（Body / Headers 切换，编辑器占满剩余空间）
  */
 interface ReplaceModeConfigProps {
   config: MockRule['responseConfig']
@@ -546,13 +816,19 @@ function ReplaceModeConfig({
   onConfigChange,
   onFormatJson
 }: ReplaceModeConfigProps): React.JSX.Element {
-  // 将 config.headers 转换为数组格式
-  const headersFromConfig = React.useMemo(() => {
+  const [activeTab, setActiveTab] = useState<'body' | 'headers'>('body')
+
+  const headersFromConfig = useMemo(() => {
     if (!config.headers || Object.keys(config.headers).length === 0) {
       return [{ key: '', value: '' }]
     }
     return Object.entries(config.headers).map(([key, value]) => ({ key, value }))
   }, [config.headers])
+
+  const validHeaderCount = useMemo(
+    () => Object.keys(config.headers || {}).filter((k) => k.trim()).length,
+    [config.headers]
+  )
 
   const [headers, setHeaders] = useState<Array<{ key: string; value: string }>>(headersFromConfig)
   const [bodyFolded, setBodyFolded] = useState(false)
@@ -594,7 +870,6 @@ function ReplaceModeConfig({
     }
   }
 
-  // 当 config.headers 从外部变化时，同步到本地状态（排除内部更新）
   useEffect(() => {
     if (isInternalUpdateRef.current) {
       isInternalUpdateRef.current = false
@@ -605,19 +880,21 @@ function ReplaceModeConfig({
     if (configHeadersStr !== currentHeadersStr) {
       setHeaders(headersFromConfig)
     }
-  }, [headersFromConfig]) // 只依赖 headersFromConfig
+  }, [headersFromConfig])
 
-  // 将 headers 数组转换为对象并更新 config（只在用户操作时调用）
-  const updateHeadersConfig = useCallback((newHeaders: Array<{ key: string; value: string }>) => {
-    isInternalUpdateRef.current = true
-    const headersObj: Record<string, string> = {}
-    newHeaders.forEach((h) => {
-      if (h.key.trim()) {
-        headersObj[h.key] = h.value
-      }
-    })
-    onConfigChange({ headers: headersObj })
-  }, [onConfigChange])
+  const updateHeadersConfig = useCallback(
+    (newHeaders: Array<{ key: string; value: string }>) => {
+      isInternalUpdateRef.current = true
+      const headersObj: Record<string, string> = {}
+      newHeaders.forEach((h) => {
+        if (h.key.trim()) {
+          headersObj[h.key] = h.value
+        }
+      })
+      onConfigChange({ headers: headersObj })
+    },
+    [onConfigChange]
+  )
 
   const handleAddHeader = (): void => {
     const newHeaders = [...headers, { key: '', value: '' }]
@@ -627,148 +904,454 @@ function ReplaceModeConfig({
 
   const handleRemoveHeader = (index: number): void => {
     const newHeaders = headers.filter((_, i) => i !== index)
-    setHeaders(newHeaders)
+    setHeaders(newHeaders.length > 0 ? newHeaders : [{ key: '', value: '' }])
     updateHeadersConfig(newHeaders)
   }
 
   const handleHeaderChange = (index: number, field: 'key' | 'value', value: string): void => {
-    const newHeaders = [...headers]
-    newHeaders[index][field] = value
+    const newHeaders = headers.map((h, i) => (i === index ? { ...h, [field]: value } : h))
     setHeaders(newHeaders)
     updateHeadersConfig(newHeaders)
   }
 
   return (
-    <div className="space-y-4 min-w-0">
-      <div className="min-w-0">
-        <label className="text-sm font-medium mb-2 block">Status Code (状态码):</label>
-        <Input
-          type="number"
-          value={config.statusCode || 200}
-          onChange={(e) =>
-            onConfigChange({ statusCode: parseInt(e.target.value, 10) || 200 })
-          }
-          min={100}
-          max={599}
-        />
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+      {/* 紧凑响应子栏：Body / Headers 切换 + 状态码 */}
+      <div className="px-4 py-1.5 border-b flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('body')}
+            className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
+              activeTab === 'body'
+                ? 'bg-secondary text-foreground font-medium'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+            }`}
+          >
+            响应体 (Body)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('headers')}
+            className={`px-2.5 py-1 text-xs rounded-md transition-colors inline-flex items-center gap-1.5 ${
+              activeTab === 'headers'
+                ? 'bg-secondary text-foreground font-medium'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+            }`}
+          >
+            <span>响应头 (Headers)</span>
+            {validHeaderCount > 0 && (
+              <span className="text-[10px] tabular-nums px-1.5 py-0.25 rounded-full bg-muted text-muted-foreground">
+                {validHeaderCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-xs text-muted-foreground">状态码</span>
+          <Input
+            type="number"
+            value={config.statusCode || 200}
+            onChange={(e) =>
+              onConfigChange({ statusCode: parseInt(e.target.value, 10) || 200 })
+            }
+            min={100}
+            max={599}
+            className="w-[72px] h-7 text-xs font-mono text-center px-1.5"
+          />
+        </div>
       </div>
 
-      {/* 响应头 */}
-      <div className="min-w-0">
-        <label className="text-sm font-medium mb-2 block">Header (响应头):</label>
-        <div className="space-y-2">
-          <div className="max-h-[144px] overflow-y-auto pr-1 space-y-2 min-w-0">
-            {headers.map((header, index) => (
-              <div key={index} className="flex gap-2 min-w-0">
-                <Input
-                  value={header.key}
-                  onChange={(e) => handleHeaderChange(index, 'key', e.target.value)}
-                  placeholder="Header 名称"
-                  className="flex-1 h-10 min-w-0"
-                />
-                <Input
-                  value={header.value}
-                  onChange={(e) => handleHeaderChange(index, 'value', e.target.value)}
-                  placeholder="Header 值"
-                  className="flex-1 h-10 min-w-0"
-                />
-                <Button data-button-id="remove-header" data-button-label="删除响应头" title="删除响应头" aria-label="删除响应头"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleRemoveHeader(index)}
-                  className="h-10 w-10 p-0"
-                >
-                  <XCircle className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
+      {/* 内容区 */}
+      {activeTab === 'body' ? (
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 p-3">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden rounded-md border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-1 px-2 py-1 border-b border-border bg-muted/30 shrink-0">
+              <Button
+                type="button"
+                data-button-id="copy-body"
+                data-button-label="复制 Body"
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 shrink-0"
+                onClick={() => void handleCopyBody()}
+                title="复制"
+                aria-label="复制 Body"
+              >
+                {bodyCopied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </Button>
+              <Button
+                type="button"
+                data-button-id="format-json"
+                data-button-label="格式化 JSON"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={onFormatJson}
+              >
+                格式化 JSON
+              </Button>
+              <Button
+                type="button"
+                data-button-id={bodyFolded ? 'expand-all' : 'collapse-all'}
+                data-button-label={bodyFolded ? '全部展开' : '全部折叠'}
+                variant="outline"
+                size="sm"
+                className="h-7 w-7 p-0"
+                title={bodyFolded ? '全部展开' : '全部折叠'}
+                aria-label={bodyFolded ? '全部展开' : '全部折叠'}
+                onClick={() => {
+                  const view = bodyEditorViewRef.current
+                  if (!view) return
+                  if (bodyFolded) {
+                    unfoldAll(view)
+                    setBodyFolded(false)
+                  } else {
+                    foldAll(view)
+                    setBodyFolded(true)
+                  }
+                }}
+              >
+                {bodyFolded ? (
+                  <ChevronsUpDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                )}
+              </Button>
+              <BodySearchBar
+                value={bodySearchQuery}
+                onChange={setBodySearchQuery}
+                matchCount={bodyMatchCount}
+                activeIndex={safeActiveMatchIndex}
+                onPrev={() =>
+                  setActiveMatchIndex((prev) => (prev - 1 + bodyMatchCount) % bodyMatchCount)
+                }
+                onNext={() => setActiveMatchIndex((prev) => (prev + 1) % bodyMatchCount)}
+              />
+              <Button
+                type="button"
+                data-button-id="clear"
+                data-button-label="清空"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs ml-auto text-muted-foreground hover:text-foreground"
+                onClick={() => onConfigChange({ body: '' })}
+              >
+                清空
+              </Button>
+            </div>
+            <JsonBodyEditor
+              value={bodyText}
+              onChange={(e) => onConfigChange({ body: e.target.value })}
+              onCreateEditor={(view) => {
+                bodyEditorViewRef.current = view
+              }}
+              searchQuery={bodySearchQuery}
+              activeMatchIndex={safeActiveMatchIndex}
+              className="flex-1 min-h-0"
+            />
           </div>
-          <Button data-button-id="add-header" data-button-label="添加响应头" variant="outline" size="sm" onClick={handleAddHeader}>
-            <Plus className="h-4 w-4 mr-2" />
-            添加响应头
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {headers.map((header, index) => (
+            <div key={index} className="flex items-center gap-2 min-w-0">
+              <Input
+                value={header.key}
+                onChange={(e) => handleHeaderChange(index, 'key', e.target.value)}
+                placeholder="Header 名称，如 Content-Type"
+                className="flex-1 h-8 text-xs font-mono min-w-0"
+              />
+              <Input
+                value={header.value}
+                onChange={(e) => handleHeaderChange(index, 'value', e.target.value)}
+                placeholder="Header 值"
+                className="flex-1 h-8 text-xs font-mono min-w-0"
+              />
+              <Button
+                type="button"
+                data-button-id="remove-header"
+                data-button-label="删除响应头"
+                title="删除响应头"
+                aria-label="删除响应头"
+                variant="ghost"
+                size="sm"
+                onClick={() => handleRemoveHeader(index)}
+                className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-destructive"
+              >
+                <XCircle className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+          <Button
+            type="button"
+            data-button-id="add-header"
+            data-button-label="添加响应头"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2.5 text-xs gap-1"
+            onClick={handleAddHeader}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>添加响应头</span>
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 局部替换（Override）模式配置组件
+ */
+interface OverrideModeConfigProps {
+  replaceRules: MockReplaceRule[]
+  onAddRule: () => void
+  onDeleteRule: (id: string) => void
+  onUpdateRule: (id: string, updates: Partial<MockReplaceRule>) => void
+}
+
+function OverrideModeConfig({
+  replaceRules,
+  onAddRule,
+  onDeleteRule,
+  onUpdateRule
+}: OverrideModeConfigProps): React.JSX.Element {
+  const [testText, setTestText] = useState('')
+  const [showTest, setShowTest] = useState(false)
+
+  const previewResult = useMemo(() => {
+    if (!showTest || !testText) return ''
+    let next = testText
+    for (const r of replaceRules) {
+      if (!r.pattern) continue
+      try {
+        next = next.replace(new RegExp(r.pattern, 'g'), r.replacement)
+      } catch {
+        return '[正则表达式语法错误]'
+      }
+    }
+    return next
+  }, [showTest, testText, replaceRules])
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="px-4 py-1.5 border-b flex items-center justify-between shrink-0">
+        <span className="text-xs text-muted-foreground">
+          发送真实请求后，按顺序用正则替换响应体内容（未命中字段原样透传）
+        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Button
+            type="button"
+            variant={showTest ? 'secondary' : 'outline'}
+            size="sm"
+            className="h-7 px-2 text-xs gap-1"
+            onClick={() => setShowTest((v) => !v)}
+          >
+            <TestTube className="h-3.5 w-3.5" />
+            <span>预览替换</span>
+          </Button>
+          <Button
+            type="button"
+            data-button-id="add-replace-rule"
+            data-button-label="添加替换规则"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs gap-1"
+            onClick={onAddRule}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>添加规则</span>
           </Button>
         </div>
       </div>
 
-      {/* 响应体 */}
-      <div className="min-w-0 overflow-hidden">
-        <label className="text-sm font-medium mb-2 block">Body (响应体):</label>
-        <div
-          className="relative min-w-0 overflow-hidden rounded-md border border-border bg-card"
-          style={{ width: '98%', maxWidth: '98%' }}
-        >
-          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
-            <Button data-button-id="copy-body" data-button-label="复制 Body"
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-0 flex-shrink-0"
-              onClick={() => void handleCopyBody()}
-              title="复制"
-              aria-label="复制 Body"
-            >
-              {bodyCopied ? (
-                <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-            </Button>
-            <Button data-button-id="format-json" data-button-label="格式化 JSON" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onFormatJson}>
-              格式化 JSON
-            </Button>
-            <Button data-button-id={bodyFolded ? 'expand-all' : 'collapse-all'} data-button-label={bodyFolded ? '全部展开' : '全部折叠'}
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {replaceRules.length === 0 ? (
+          <div className="border border-dashed rounded-md p-6 text-center space-y-2">
+            <p className="text-xs text-muted-foreground">暂无局部替换规则</p>
+            <Button
+              type="button"
               variant="outline"
               size="sm"
-              className="h-7 w-7 p-0"
-              title={bodyFolded ? '全部展开' : '全部折叠'}
-              aria-label={bodyFolded ? '全部展开' : '全部折叠'}
-              onClick={() => {
-                const view = bodyEditorViewRef.current
-                if (!view) return
-                if (bodyFolded) {
-                  unfoldAll(view)
-                  setBodyFolded(false)
-                } else {
-                  foldAll(view)
-                  setBodyFolded(true)
-                }
-              }}
+              className="h-7 px-2.5 text-xs gap-1"
+              onClick={onAddRule}
             >
-              {bodyFolded ? (
-                <ChevronsUpDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronsDownUp className="h-3.5 w-3.5" />
-              )}
-            </Button>
-            <BodySearchBar
-              value={bodySearchQuery}
-              onChange={setBodySearchQuery}
-              matchCount={bodyMatchCount}
-              activeIndex={safeActiveMatchIndex}
-              onPrev={() => setActiveMatchIndex((prev) => (prev - 1 + bodyMatchCount) % bodyMatchCount)}
-              onNext={() => setActiveMatchIndex((prev) => (prev + 1) % bodyMatchCount)}
-            />
-            <Button data-button-id="clear" data-button-label="清空"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs ml-auto text-muted-foreground hover:text-foreground"
-              onClick={() => onConfigChange({ body: '' })}
-            >
-              清空
+              <Plus className="h-3.5 w-3.5" />
+              <span>添加第一条替换规则</span>
             </Button>
           </div>
-          <JsonBodyEditor
-            value={bodyText}
-            onChange={(e) => onConfigChange({ body: e.target.value })}
-            onCreateEditor={(view) => {
-              bodyEditorViewRef.current = view
-            }}
-            searchQuery={bodySearchQuery}
-            activeMatchIndex={safeActiveMatchIndex}
-            className="h-[520px]"
-          />
-        </div>
+        ) : (
+          replaceRules.map((rule, index) => (
+            <div key={rule.id} className="flex items-center gap-2 rounded-md border p-2 bg-card">
+              <span className="text-[11px] font-mono text-muted-foreground w-5 text-center shrink-0">
+                #{index + 1}
+              </span>
+              <Input
+                value={rule.pattern}
+                onChange={(e) => onUpdateRule(rule.id, { pattern: e.target.value })}
+                placeholder='查找正则，如 "status":\s*0'
+                className="flex-1 h-8 font-mono text-xs min-w-0"
+              />
+              <span className="text-xs text-muted-foreground shrink-0">→</span>
+              <Input
+                value={rule.replacement}
+                onChange={(e) => onUpdateRule(rule.id, { replacement: e.target.value })}
+                placeholder='替换为，如 "status": 1'
+                className="flex-1 h-8 font-mono text-xs min-w-0"
+              />
+              <Button
+                type="button"
+                data-button-id="delete-replace-rule"
+                data-button-label="删除替换规则"
+                title="删除替换规则"
+                aria-label="删除替换规则"
+                variant="ghost"
+                size="sm"
+                onClick={() => onDeleteRule(rule.id)}
+                className="h-8 w-8 p-0 shrink-0 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))
+        )}
+
+        {showTest && (
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t">
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">测试原始响应</label>
+              <Textarea
+                value={testText}
+                onChange={(e) => setTestText(e.target.value)}
+                placeholder='{"status": 0, "data": {}}'
+                className="font-mono text-xs min-h-[88px]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">替换后预览</label>
+              <Textarea
+                readOnly
+                value={previewResult}
+                placeholder="替换结果将实时显示在这里"
+                className="font-mono text-xs min-h-[88px] bg-muted/30"
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
+  )
+}
+
+/**
+ * Mock 详细使用教程弹窗
+ */
+function MockTutorialDialog({
+  open,
+  onOpenChange
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}): React.JSX.Element {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[90vw] max-w-[660px] max-h-[85vh] flex flex-col p-0 gap-0 overflow-hidden">
+        <DialogHeader className="px-5 py-3 border-b shrink-0">
+          <DialogTitle className="text-sm font-semibold">HTTP Mock 使用教程</DialogTitle>
+        </DialogHeader>
+
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="px-5 py-4 space-y-5 text-xs leading-relaxed text-foreground">
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold">快速上手</h3>
+              <ol className="list-decimal pl-4 space-y-1 text-muted-foreground">
+                <li>
+                  在抓包列表中右键任意请求选择 <span className="text-foreground font-medium">Mock 此请求</span>（会自动带出 URL、方法与响应体），或在左侧点击 <span className="text-foreground font-medium">新建</span>。
+                </li>
+                <li>勾选规则前的复选框启用该规则，编辑匹配条件与期望响应。</li>
+                <li>点击右下角 <span className="text-foreground font-medium">保存配置</span>，配置会立即下发到当前抓包设备并生效。</li>
+              </ol>
+            </section>
+
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold">URL 匹配规则</h3>
+              <p className="text-muted-foreground">
+                默认使用<span className="text-foreground font-medium">关键词包含匹配</span>（不区分大小写），只要请求 URL 中包含该片段即命中。点击输入框右侧的 <span className="text-foreground font-medium">正则</span> 可切换为正则表达式匹配。
+              </p>
+              <div className="rounded-md border bg-muted/30 p-2.5 font-mono text-[11px] space-y-1">
+                <div><span className="text-muted-foreground">关键词示例：</span>/v1/order/detail</div>
+                <div><span className="text-muted-foreground">正则示例：</span>https://api\.example\.com/v\d+/order/\d+</div>
+              </div>
+            </section>
+
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold">统一网关接口（如 /api）务必使用 Body 匹配</h3>
+              <p className="text-muted-foreground">
+                如果多个业务接口共用同一个 URL（例如 <code className="font-mono text-foreground">POST https://xxx.com/api</code>），仅靠 POST 请求体里的字段（如 <code className="font-mono text-foreground">name</code> / <code className="font-mono text-foreground">method</code>）区分接口，切勿只配 URL：否则同网关下的所有接口都会被同一条 Mock 拦截，导致页面解析报错或后续请求中断。
+              </p>
+              <div className="rounded-md border bg-muted/30 p-2.5 font-mono text-[11px] space-y-1">
+                <div><span className="text-muted-foreground">Method：</span>POST</div>
+                <div><span className="text-muted-foreground">URL 匹配：</span>api.example.com/api</div>
+                <div><span className="text-muted-foreground">Body 匹配：</span>user.getProfile</div>
+              </div>
+              <p className="text-muted-foreground">
+                提示：右键抓包记录生成 Mock 时，若检测到 <code className="font-mono text-foreground">/api</code> 等通用网关路径，工具会自动从请求体提取接口名填入 Body 匹配。
+              </p>
+            </section>
+
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold">替换响应 vs 局部替换</h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-md border p-2.5 space-y-1">
+                  <div className="font-medium text-foreground">替换响应（Replace）</div>
+                  <p className="text-muted-foreground">
+                    短路不发真实网络请求，直接返回你配置的状态码、响应头和响应体。适合构造异常状态或完整静态数据。
+                  </p>
+                </div>
+                <div className="rounded-md border p-2.5 space-y-1">
+                  <div className="font-medium text-foreground">局部替换（Override）</div>
+                  <p className="text-muted-foreground">
+                    先请求真实服务端，再按正则替换响应体中的局部字段；未命中的接口响应原样透传，风险更低。
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold">常见问题排查</h3>
+              <ul className="list-disc pl-4 space-y-1 text-muted-foreground">
+                <li>
+                  <span className="text-foreground font-medium">规则未生效：</span>确认左侧复选框已勾选、点击了「保存配置」，并可用 <span className="text-foreground font-medium">测试</span> 按钮核对 URL 与 Body 是否命中。
+                </li>
+                <li>
+                  <span className="text-foreground font-medium">同域名下其他接口异常：</span>检查 URL 是否过于宽泛，建议加上更具体的路径或配置 <span className="text-foreground font-medium">Body 匹配</span>。
+                </li>
+                <li>
+                  <span className="text-foreground font-medium">JSON 解析报错：</span>留意编辑器内的红线报错提示，点击「格式化 JSON」可快速校验语法。
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        <div className="px-5 py-2.5 border-t bg-muted/10 flex justify-end shrink-0">
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 px-4 text-xs"
+            onClick={() => onOpenChange(false)}
+          >
+            知道了
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -789,7 +1372,11 @@ function buildMockBodySearchHighlightExtension(
     for (let i = 0; i < matches.length; i++) {
       const m = matches[i]
       if (m.end > m.start) {
-        builder.add(m.start, m.end, i === safeIdx ? mockLocalSearchActiveMark : mockLocalSearchMark)
+        builder.add(
+          m.start,
+          m.end,
+          i === safeIdx ? mockLocalSearchActiveMark : mockLocalSearchMark
+        )
       }
     }
     return builder.finish()
@@ -829,13 +1416,16 @@ function JsonBodyEditor({
   className
 }: JsonBodyEditorProps): React.JSX.Element {
   const mode = useThemeStore((s) => s.mode)
-  const extensions = useMemo<Extension[]>(() => [
-    json(),
-    linter(preciseJsonLinter()),
-    jsonEditorOverflowTheme,
-    EditorView.lineWrapping,
-    buildMockBodySearchHighlightExtension(searchQuery, activeMatchIndex)
-  ], [searchQuery, activeMatchIndex])
+  const extensions = useMemo<Extension[]>(
+    () => [
+      json(),
+      linter(preciseJsonLinter()),
+      jsonEditorOverflowTheme,
+      EditorView.lineWrapping,
+      buildMockBodySearchHighlightExtension(searchQuery, activeMatchIndex)
+    ],
+    [searchQuery, activeMatchIndex]
+  )
 
   return (
     <div className={`min-w-0 w-full overflow-hidden ${className || ''}`}>
@@ -866,6 +1456,7 @@ function JsonBodyEditor({
 
 const jsonEditorOverflowTheme = EditorView.theme({
   '&': {
+    height: '100%',
     width: '100%',
     maxWidth: '100%',
     minWidth: '0',
@@ -874,6 +1465,7 @@ const jsonEditorOverflowTheme = EditorView.theme({
     fontFamily: MONO_FONT_FAMILY
   },
   '.cm-editor': {
+    height: '100%',
     width: '100%',
     maxWidth: '100%',
     minWidth: '0'
@@ -931,17 +1523,22 @@ function preciseJsonLinter(): LintSource {
       const from = Math.max(0, Math.min(syntaxPosition ?? 0, view.state.doc.length))
       const to = Math.min(Math.max(from + 1, from), view.state.doc.length)
 
-      return [{
-        from,
-        to,
-        message: error.message,
-        severity: 'error'
-      }]
+      return [
+        {
+          from,
+          to,
+          message: error.message,
+          severity: 'error'
+        }
+      ]
     }
   }
 }
 
-function getJsonParseErrorPosition(message: string, doc: { length: number; line: (lineNumber: number) => { from: number } }): number | null {
+function getJsonParseErrorPosition(
+  message: string,
+  doc: { length: number; line: (lineNumber: number) => { from: number } }
+): number | null {
   let match = message.match(/at position (\d+)/)
   if (match) {
     return Math.min(Number(match[1]), doc.length)
@@ -969,115 +1566,4 @@ function getJsonSyntaxErrorPosition(state: Parameters<typeof syntaxTree>[0]): nu
   } while (cursor.next())
 
   return null
-}
-
-/**
- * 覆盖模式配置组件
- */
-interface OverrideModeConfigProps {
-  replaceRules: MockReplaceRule[]
-  onReplaceRulesChange: (rules: MockReplaceRule[]) => void
-  onAddRule: () => void
-  onDeleteRule: (id: string) => void
-  onUpdateRule: (id: string, updates: Partial<MockReplaceRule>) => void
-}
-
-function OverrideModeConfig({
-  replaceRules,
-  onAddRule,
-  onDeleteRule,
-  onUpdateRule
-}: OverrideModeConfigProps): React.JSX.Element {
-  const [testTexts, setTestTexts] = useState<Record<string, string>>({})
-
-  const handleTestReplace = (rule: MockReplaceRule, testText: string): void => {
-    if (!testText.trim()) {
-      toast.error('请输入测试文本')
-      return
-    }
-    if (!rule.pattern.trim()) {
-      toast.error('请输入查找规则')
-      return
-    }
-
-    try {
-      const regex = new RegExp(rule.pattern, 'g')
-      const result = testText.replace(regex, rule.replacement)
-      toast.success('替换成功，请查看结果')
-      // 可以显示结果，这里简化处理
-    } catch {
-      toast.error('正则表达式格式错误')
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="space-y-4">
-        {replaceRules.map((rule, index) => (
-          <div key={rule.id} className="border rounded-md p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">规则 #{index + 1}</span>
-              <Button data-button-id="delete-replace-rule" data-button-label="删除替换规则" title="删除替换规则" aria-label="删除替换规则"
-                variant="ghost"
-                size="sm"
-                onClick={() => onDeleteRule(rule.id)}
-                className="h-8 w-8 p-0"
-              >
-                <Trash2 className="h-4 w-4 text-destructive" />
-              </Button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label className="text-sm font-medium whitespace-nowrap w-[65px]">查找:</label>
-              <Input
-                value={rule.pattern}
-                onChange={(e) => onUpdateRule(rule.id, { pattern: e.target.value })}
-                placeholder='"status":\s*"success"'
-                className="font-mono text-xs flex-1"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label className="text-sm font-medium whitespace-nowrap w-[65px]">替换:</label>
-              <Input
-                value={rule.replacement}
-                onChange={(e) => onUpdateRule(rule.id, { replacement: e.target.value })}
-                placeholder='"status": "mocked"'
-                className="font-mono text-xs flex-1"
-              />
-            </div>
-
-            <div className="flex items-start gap-2">
-              <label className="text-sm font-medium whitespace-nowrap w-[65px] pt-2">测试文本:</label>
-              <div className="flex-1 space-y-2">
-                <Textarea
-                  value={testTexts[rule.id] || ''}
-                  onChange={(e) => setTestTexts({ ...testTexts, [rule.id]: e.target.value })}
-                  placeholder='{"status": "success", "data": {}}'
-                  className="font-mono text-xs min-h-[60px]"
-                />
-                <Button data-button-id="test-replace" data-button-label="测试替换"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleTestReplace(rule, testTexts[rule.id] || '')}
-                >
-                  <TestTube className="h-4 w-4 mr-2" />
-                  测试替换
-                </Button>
-              </div>
-            </div>
-          </div>
-        ))}
-
-        <Button data-button-id="add-replace-rule" data-button-label="添加替换规则" variant="outline" size="sm" onClick={onAddRule}>
-          <Plus className="h-4 w-4 mr-2" />
-          添加替换规则
-        </Button>
-      </div>
-
-      <div className="text-xs text-muted-foreground mt-4">
-        说明: 将按顺序执行所有替换规则
-      </div>
-    </div>
-  )
 }
