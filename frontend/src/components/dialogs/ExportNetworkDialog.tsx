@@ -139,7 +139,7 @@ export function ExportNetworkDialog({
             <legend className="text-sm font-medium mb-2.5">导出格式</legend>
             <div className="grid grid-cols-3 gap-2">
               {FORMAT_OPTIONS.map((opt) => (
-                <button
+                <button data-button-id={`select-format-${opt.value}`} data-button-label={opt.label}
                   key={opt.value}
                   type="button"
                   onClick={() => setFormat(opt.value)}
@@ -188,7 +188,7 @@ export function ExportNetworkDialog({
             <span>
               文件将保存至：
               {exportDir ? (
-                <button
+                <button data-button-id="open-export-folder" data-button-label="打开导出目录"
                   type="button"
                   className="font-mono text-primary hover:underline cursor-pointer"
                   onClick={() => App.OpenFolder(exportDir).catch(console.error)}
@@ -207,10 +207,10 @@ export function ExportNetworkDialog({
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={handleCancel}>
+          <Button data-button-id="cancel" data-button-label="取消" variant="outline" onClick={handleCancel}>
             取消
           </Button>
-          <Button onClick={handleExport} disabled={!hasValidContent || exporting} className="gap-2">
+          <Button data-button-id="export" data-button-label="导出" onClick={handleExport} disabled={!hasValidContent || exporting} className="gap-2">
             {exporting ? (
               <>导出中...</>
             ) : (

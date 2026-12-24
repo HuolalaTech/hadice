@@ -111,7 +111,7 @@ export function WebPeekPage(): React.JSX.Element {
             spellCheck={false}
           />
           {urlInput.length > 0 && (
-            <button
+            <button data-button-id="clear" data-button-label="清除"
               type="button"
               title="清除"
               className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-40 transition-opacity hover:opacity-100"
@@ -122,11 +122,11 @@ export function WebPeekPage(): React.JSX.Element {
           )}
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button type="submit" disabled={opening || !urlInput.trim()} className="gap-2">
+          <Button data-button-id="open-in-app" data-button-label="应用内打开" type="submit" disabled={opening || !urlInput.trim()} className="gap-2">
             {opening ? <Loader2 className="h-4 w-4 animate-spin" /> : <PanelRightOpen className="h-4 w-4" />}
             应用内打开
           </Button>
-          <Button
+          <Button data-button-id="open-system-browser" data-button-label="用系统默认浏览器打开"
             type="button"
             variant="outline"
             disabled={openingExternal || !urlInput.trim()}
@@ -147,7 +147,7 @@ export function WebPeekPage(): React.JSX.Element {
             {history.length}/{WEB_PEEK_HISTORY_MAX}
           </span>
           {history.length > 0 && (
-            <Button
+            <Button data-button-id="clear" data-button-label="清空"
               type="button"
               size="sm"
               variant="ghost"
@@ -172,7 +172,7 @@ export function WebPeekPage(): React.JSX.Element {
                 key={`${item}-${i}`}
                 className="flex items-center gap-2 rounded-md border border-border/60 px-2 py-1.5 hover:bg-secondary/40"
               >
-                <button
+                <button data-button-id="reopen-in-app" data-button-label="应用内再次打开"
                   type="button"
                   title="应用内再次打开"
                   className="min-w-0 flex-1 truncate text-left font-mono text-xs hover:text-primary"
@@ -180,7 +180,7 @@ export function WebPeekPage(): React.JSX.Element {
                 >
                   {item}
                 </button>
-                <Button
+                <Button data-button-id="open-system-browser" data-button-label="系统浏览器"
                   type="button"
                   size="icon"
                   variant="ghost"
@@ -190,7 +190,7 @@ export function WebPeekPage(): React.JSX.Element {
                 >
                   <ExternalLink className="h-3 w-3" />
                 </Button>
-                <Button
+                <Button data-button-id="delete" data-button-label="删除"
                   type="button"
                   size="icon"
                   variant="ghost"

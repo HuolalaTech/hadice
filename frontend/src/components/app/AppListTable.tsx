@@ -193,7 +193,7 @@ export function AppListTable({
             <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <Button data-button-id="more-actions" data-button-label="更多操作" title="更多操作" aria-label="更多操作" variant="ghost" size="icon" className="h-8 w-8">
                       <MoreHorizontal className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>

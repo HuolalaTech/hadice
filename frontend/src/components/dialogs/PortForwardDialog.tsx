@@ -253,7 +253,7 @@ export function PortForwardDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">端口转发列表</span>
-              <Button
+              <Button data-button-id="refresh" data-button-label="刷新" title="刷新" aria-label="刷新"
                 variant="ghost"
                 size="sm"
                 onClick={loadPortForwardList}
@@ -302,7 +302,7 @@ export function PortForwardDialog({
                               </span>
                             </TableCell>
                             <TableCell>
-                              <Button
+                              <Button data-button-id="delete" data-button-label="删除" title="删除" aria-label="删除"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleRemove(item, index)}
@@ -359,7 +359,7 @@ export function PortForwardDialog({
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
-                              <Button
+                              <Button data-button-id="apply" data-button-label="应用" title="应用" aria-label="应用"
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleApply}
@@ -372,7 +372,7 @@ export function PortForwardDialog({
                                   <Check className="h-4 w-4 text-green-700 dark:text-green-400" />
                                 )}
                               </Button>
-                              <Button
+                              <Button data-button-id="cancel-edit" data-button-label="取消编辑" title="取消编辑" aria-label="取消编辑"
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleCancelEdit}
@@ -389,7 +389,7 @@ export function PortForwardDialog({
                       {!isAdding && (
                         <TableRow>
                           <TableCell colSpan={4} className="text-center">
-                            <Button
+                            <Button data-button-id="add-forward-rule" data-button-label="增加转发规则"
                               variant="ghost"
                               size="sm"
                               onClick={handleAddNewRow}
@@ -416,7 +416,7 @@ export function PortForwardDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">连接测试</span>
-              <Button
+              <Button data-button-id="test-connection" data-button-label="测试连接"
                 variant="outline"
                 size="sm"
                 onClick={handleTestConnection}

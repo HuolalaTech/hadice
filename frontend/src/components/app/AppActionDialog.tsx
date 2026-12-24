@@ -116,14 +116,14 @@ export function AppActionDialog({
         </div>
 
         <DialogFooter>
-          <Button
+          <Button data-button-id="cancel" data-button-label="取消"
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isActioning}
           >
             取消
           </Button>
-          <Button
+          <Button data-button-id="confirm" data-button-label="确认"
             variant={actionType === 'uninstall' || actionType === 'clear' ? 'destructive' : 'default'}
             onClick={onConfirm}
             disabled={isActioning}

@@ -114,7 +114,7 @@ export function ChatHistoryDialog({
                       </span>
                       
                       {/* 删除按钮 */}
-                      <button
+                      <button data-button-id="delete-record" data-button-label="删除此记录"
                         onClick={(e) => handleDeleteSession(e, session.id)}
                         className="p-1 rounded hover:bg-destructive/10 hover:text-destructive transition-colors"
                         title="删除此记录"

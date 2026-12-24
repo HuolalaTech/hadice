@@ -98,7 +98,7 @@ export function PathInputWithHistory({
               >
                 <Clock className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                 <span className="text-sm flex-1 truncate text-foreground">{path}</span>
-                <Button
+                <Button data-button-id="delete-history" data-button-label="删除此历史" title="删除此历史" aria-label="删除此历史"
                   variant="ghost"
                   size="icon"
                   className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity"

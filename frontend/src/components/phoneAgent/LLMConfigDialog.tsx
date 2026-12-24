@@ -304,14 +304,14 @@ export function LLMConfigDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleReset}>
+          <Button data-button-id="reset-default" data-button-label="重置为默认" variant="outline" onClick={handleReset}>
             重置为默认
           </Button>
-          <Button variant="outline" onClick={handleTest} disabled={!canTest || testing}>
+          <Button data-button-id="test-connection" data-button-label="测试连接" variant="outline" onClick={handleTest} disabled={!canTest || testing}>
             {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             测试连接
           </Button>
-          <Button onClick={handleSave} disabled={!canSave}>
+          <Button data-button-id="save-config" data-button-label="保存配置" onClick={handleSave} disabled={!canSave}>
             保存配置
           </Button>
         </DialogFooter>

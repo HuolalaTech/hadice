@@ -336,7 +336,7 @@ function CollapsibleSection({
 
   return (
     <div className="border-b border-border/60 last:border-b-0 min-w-0">
-      <button
+      <button data-button-id={isOpen ? 'collapse-section' : 'expand-section'} data-button-label={title}
         type="button"
         className="w-full flex items-center justify-between px-3 py-2 hover:bg-surface-subtle/80 transition-colors gap-2"
         onClick={() => setIsOpen(!isOpen)}
@@ -524,7 +524,7 @@ export function BodySearchBar({
           >
             {matchCount > 0 ? `${activeIndex + 1}/${matchCount}` : '0/0'}
           </span>
-          <button
+          <button data-button-id="prev-match" data-button-label="上一个匹配"
             type="button"
             disabled={matchCount === 0}
             onClick={onPrev}
@@ -534,7 +534,7 @@ export function BodySearchBar({
           >
             <ChevronUp className="h-3 w-3" />
           </button>
-          <button
+          <button data-button-id="next-match" data-button-label="下一个匹配"
             type="button"
             disabled={matchCount === 0}
             onClick={onNext}
@@ -544,7 +544,7 @@ export function BodySearchBar({
           >
             <ChevronDown className="h-3 w-3" />
           </button>
-          <button
+          <button data-button-id="clear-body-search" data-button-label="清空 Body 搜索"
             type="button"
             onClick={() => onChange('')}
             title="清空 Body 搜索"
@@ -855,7 +855,7 @@ function JsonBodyBlock({
   return (
     <div className="relative w-full max-w-full min-w-0 overflow-hidden rounded-md border border-border bg-card">
       <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
-        <Button
+        <Button data-button-id="copy-body" data-button-label="复制 Body"
           variant="ghost"
           size="sm"
           className="h-7 w-7 p-0 flex-shrink-0"
@@ -865,10 +865,10 @@ function JsonBodyBlock({
         >
           {copied ? <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-400" /> : <Copy className="h-3.5 w-3.5" />}
         </Button>
-        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={handleFormat}>
+        <Button data-button-id="format-json" data-button-label="格式化 JSON" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={handleFormat}>
           格式化 JSON
         </Button>
-        <Button
+        <Button data-button-id={folded ? 'expand-all' : 'collapse-all'} data-button-label={folded ? '全部展开' : '全部折叠'}
           variant="outline"
           size="sm"
           className="h-7 w-7 p-0"
@@ -968,7 +968,7 @@ function CodeBlock({
   return (
     <div className="relative w-full max-w-full min-w-0 overflow-hidden rounded-md border border-border bg-card">
       <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-subtle">
-        <Button
+        <Button data-button-id="copy-body" data-button-label="复制 Body"
           variant="ghost"
           size="sm"
           className="h-7 w-7 p-0 flex-shrink-0"
@@ -1041,7 +1041,7 @@ function KeyValueList({
               value
             )}
           </span>
-          <button
+          <button data-button-id="copy" data-button-label="复制"
             type="button"
             className="h-5 w-5 shrink-0 inline-flex items-center justify-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-accent hover:text-foreground transition-opacity"
             title={`复制 ${key}`}
@@ -1140,7 +1140,7 @@ function URLQueryParamItem({
           )}
         </div>
         {selected && (
-          <Button
+          <Button data-button-id="copy-param" data-button-label="复制参数"
             type="button"
             variant="ghost"
             size="sm"
@@ -1273,7 +1273,7 @@ export function NetworkRequestDetail({
 
   const headerActions = (
     <div className="flex items-center gap-0.5 shrink-0">
-      <Button
+      <Button data-button-id={isFav ? 'unfavorite' : 'favorite'} data-button-label={isFav ? '取消收藏' : '收藏请求'}
         type="button"
         variant="ghost"
         size="icon"
@@ -1289,7 +1289,7 @@ export function NetworkRequestDetail({
         <Star className={cn('h-3.5 w-3.5', isFav && 'fill-amber-500 text-amber-500')} />
       </Button>
       {onCollapsePanel && (
-        <Button
+        <Button data-button-id="collapse-detail" data-button-label="折叠详情面板"
           type="button"
           variant="ghost"
           size="icon"
@@ -1415,7 +1415,7 @@ export function NetworkRequestDetail({
               {/* 独立 URL 地址条：操作图标在左，长 URL 末尾自动展示展开/收起 */}
               <div className="flex items-start gap-1.5 min-w-0 w-full rounded-md border border-border/60 bg-surface-subtle/50 px-2 py-1.5">
                 <div className="flex items-center gap-0.5 flex-shrink-0 h-5">
-                  <Button
+                  <Button data-button-id="copy-full-url" data-button-label="复制完整 URL"
                     variant="ghost"
                     size="sm"
                     className="h-5 w-5 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
@@ -1432,7 +1432,7 @@ export function NetworkRequestDetail({
                   >
                     <Copy className="h-3 w-3" />
                   </Button>
-                  <Button
+                  <Button data-button-id="open-url-in-web-peek" data-button-label="在网页看看中打开 URL"
                     variant="ghost"
                     size="sm"
                     className="h-5 w-5 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
@@ -1465,7 +1465,7 @@ export function NetworkRequestDetail({
                   )}
                 </span>
                 {isUrlOverflow && (
-                  <Button
+                  <Button data-button-id={urlExpanded ? 'collapse-url' : 'expand-url'} data-button-label={urlExpanded ? '收起 URL' : '展开完整 URL'}
                     type="button"
                     variant="ghost"
                     size="sm"

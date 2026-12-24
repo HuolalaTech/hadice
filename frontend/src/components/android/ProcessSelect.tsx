@@ -130,7 +130,7 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
 
   return (
     <div ref={containerRef} className="relative flex-shrink min-w-0">
-      <button
+      <button data-button-id="select-process" data-button-label="选择进程"
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen(!open)}
@@ -160,7 +160,7 @@ export const ProcessSelect = forwardRef<ProcessSelectHandle, ProcessSelectProps>
               onChange={(e) => setSearch(e.target.value)}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
-            <button
+            <button data-button-id="refresh-processes" data-button-label="刷新进程列表"
               type="button"
               onClick={() => void fetchApps()}
               disabled={refreshing}

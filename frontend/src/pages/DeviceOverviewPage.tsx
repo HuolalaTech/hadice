@@ -97,7 +97,7 @@ function UdidDisplay({ udid }: { udid: string }) {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <button data-button-id="copy-udid" data-button-label="复制 UDID" title="复制 UDID" aria-label="复制 UDID"
             onClick={handleCopy}
             className="font-medium text-left hover:bg-muted/50 px-1 py-0.5 rounded cursor-pointer flex items-center gap-1 group"
           >
@@ -310,7 +310,7 @@ export function DeviceOverviewPage(): React.JSX.Element {
             <HelpToggleButton />
         </h1>
         <div className="flex items-center gap-3">
-          <Button
+          <Button data-button-id="refresh" data-button-label="刷新"
             variant="outline"
             size="sm"
             onClick={fetchDeviceData}

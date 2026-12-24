@@ -100,6 +100,7 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
 
   return (
     <aside
+      data-track-menu="sidebar"
       className="relative border-r border-border bg-surface-subtle flex flex-col overflow-hidden shrink-0"
       style={{
         width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH,
@@ -130,7 +131,7 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
               const isDetached = panelOpenMap[item.id] ?? false
               const isActive = !isDetached && activeMenu === item.id
               const button = (
-                <button
+                <button data-button-id={item.id} data-button-label={item.label}
                   type="button"
                   onClick={() => {
                     if (isDetached) {
@@ -213,7 +214,7 @@ export function Sidebar({ activeMenu, onMenuChange }: SidebarProps): React.JSX.E
         <div className={cn('border-t border-border p-1.5', collapsed && 'px-1.5')}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
+              <Button data-button-id={collapsed ? 'expand-menu' : 'collapse-menu'} data-button-label={collapsed ? '展开菜单' : '折叠菜单'}
                 variant="ghost"
                 size="sm"
                 className={cn(

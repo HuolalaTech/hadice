@@ -268,7 +268,7 @@ export function AppManagerPage(): React.JSX.Element {
         </Select>
 
         {/* 刷新按钮 */}
-        <Button
+        <Button data-button-id="refresh" data-button-label="刷新"
           variant="outline"
           size="default"
           onClick={fetchAppList}
@@ -310,7 +310,7 @@ export function AppManagerPage(): React.JSX.Element {
         {searchTerm && (
           <span>
             搜索: &quot;{searchTerm}&quot;
-            <Button
+            <Button data-button-id="clear" data-button-label="清除"
               variant="link"
               size="sm"
               onClick={() => setSearchTerm('')}

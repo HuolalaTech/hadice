@@ -21,7 +21,7 @@ export function HelpToggleButton(): React.JSX.Element | null {
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <button data-button-id="open-help" data-button-label="帮助" title="帮助" aria-label="帮助"
               onClick={() => setOpen(true)}
               className="p-1.5 rounded-md transition-colors text-muted-foreground hover:bg-muted hover:text-foreground"
             >

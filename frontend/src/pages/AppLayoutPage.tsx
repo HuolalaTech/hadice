@@ -316,7 +316,7 @@ export function AppLayoutPage(): React.JSX.Element {
                     onChange={(e) => setAppQuery(e.target.value)}
                   />
                 </div>
-                <Button
+                <Button data-button-id="refresh-apps" data-button-label="刷新应用" title="刷新应用" aria-label="刷新应用"
                   size="icon"
                   variant="ghost"
                   className="h-8 w-8 shrink-0"
@@ -325,7 +325,7 @@ export function AppLayoutPage(): React.JSX.Element {
                 >
                   <RefreshCw className={cn('h-3.5 w-3.5', loadingApps && 'animate-spin')} />
                 </Button>
-                <Button
+                <Button data-button-id="collapse-apps" data-button-label="折叠应用面板"
                   type="button"
                   size="icon"
                   variant="ghost"
@@ -353,7 +353,7 @@ export function AppLayoutPage(): React.JSX.Element {
             <ScrollArea className="h-[36%] min-h-[120px]">
               <div className="space-y-0.5 p-1">
                 {filteredApps.map((app) => (
-                  <button
+                  <button data-button-id="select-app" data-button-label={app.appName || app.packageName}
                     key={app.packageName}
                     type="button"
                     className={cn(
@@ -387,7 +387,7 @@ export function AppLayoutPage(): React.JSX.Element {
             <ScrollArea className="min-h-0 flex-1">
               <div className="space-y-0.5 p-1">
                 {pages.map((p) => (
-                  <button
+                  <button data-button-id="select-page" data-button-label={p.label || p.name}
                     key={p.name}
                     type="button"
                     className={cn(
@@ -413,7 +413,7 @@ export function AppLayoutPage(): React.JSX.Element {
             </ScrollArea>
 
             <div className="flex flex-col gap-1.5 border-t border-border p-2">
-              <Button
+              <Button data-button-id="start-and-capture" data-button-label="启动并抓取"
                 size="sm"
                 className="h-8 w-full gap-1 text-xs"
                 disabled={inspecting || !selectedPkg || !selectedPage}
@@ -422,7 +422,7 @@ export function AppLayoutPage(): React.JSX.Element {
                 <Play className="h-3.5 w-3.5" />
                 启动并抓取
               </Button>
-              <Button
+              <Button data-button-id="capture-foreground" data-button-label="抓取当前前台页"
                 size="sm"
                 variant="secondary"
                 className="h-8 w-full gap-1 text-xs"
@@ -445,7 +445,7 @@ export function AppLayoutPage(): React.JSX.Element {
               pointerEvents: leftCollapsed ? 'auto' : 'none'
             }}
           >
-            <Button
+            <Button data-button-id="expand-apps" data-button-label="展开应用面板"
               type="button"
               size="icon"
               variant="ghost"
@@ -455,7 +455,7 @@ export function AppLayoutPage(): React.JSX.Element {
             >
               <PanelLeftOpen className="h-4 w-4" />
             </Button>
-            <Button
+            <Button data-button-id="capture-foreground" data-button-label="抓取当前前台页"
               type="button"
               size="icon"
               variant="ghost"
@@ -482,7 +482,7 @@ export function AppLayoutPage(): React.JSX.Element {
               <span className="text-xs text-muted-foreground">{dump.nodeCount} 节点</span>
             )}
             <div className="ml-auto flex items-center gap-1">
-              <Button
+              <Button data-button-id="expand-all" data-button-label="全部展开"
                 type="button"
                 size="icon"
                 variant="ghost"
@@ -493,7 +493,7 @@ export function AppLayoutPage(): React.JSX.Element {
               >
                 <ChevronsUpDown className="h-3.5 w-3.5" />
               </Button>
-              <Button
+              <Button data-button-id="collapse-all" data-button-label="全部折叠"
                 type="button"
                 size="icon"
                 variant="ghost"
@@ -504,7 +504,7 @@ export function AppLayoutPage(): React.JSX.Element {
               >
                 <ChevronsDownUp className="h-3.5 w-3.5" />
               </Button>
-              <Button
+              <Button data-button-id="restore-pane" data-button-label="还原面板大小"
                 type="button"
                 size="icon"
                 variant="ghost"
@@ -580,7 +580,7 @@ export function AppLayoutPage(): React.JSX.Element {
             <span className="text-xs font-medium">截图预览</span>
             <span className="text-xs text-muted-foreground">点击可定位布局</span>
             {inspecting && <span className="text-xs text-muted-foreground">抓取中…</span>}
-            <Button
+            <Button data-button-id="capture-foreground" data-button-label="抓取当前前台页"
               type="button"
               size="icon"
               variant="ghost"

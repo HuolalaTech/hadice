@@ -75,7 +75,7 @@ export function ScreenshotCard({
           <div className="absolute inset-0 bg-black/60 flex flex-col transition-opacity">
             <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
               {!isVideo && (
-                <Button
+                <Button data-button-id="preview" data-button-label="放大查看"
                   variant="outline"
                   size="sm"
                   onClick={(e) => {
@@ -88,7 +88,7 @@ export function ScreenshotCard({
                   <span className="text-sm">放大查看</span>
                 </Button>
               )}
-              <Button
+              <Button data-button-id="open-file" data-button-label="打开文件"
                 variant="outline"
                 size="sm"
                 onClick={(e) => {
@@ -100,7 +100,7 @@ export function ScreenshotCard({
                 <FileText className="h-4 w-4" />
                 <span className="text-sm">打开文件</span>
               </Button>
-              <Button
+              <Button data-button-id="copy" data-button-label="复制"
                 variant="outline"
                 size="sm"
                 onClick={(e) => {
@@ -113,7 +113,7 @@ export function ScreenshotCard({
                 <span className="text-sm">复制</span>
               </Button>
             </div>
-            <Button
+            <Button data-button-id="delete-file" data-button-label="删除文件"
               variant="ghost"
               size="sm"
               disabled={isDeleting}

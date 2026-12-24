@@ -329,7 +329,7 @@ export function MessageInput(): React.JSX.Element {
           rows={2}
           disabled={isSending || isRunning}
         />
-        <Button
+        <Button data-button-id={isRunning || isSending ? 'stop-task' : 'send'} data-button-label={isRunning || isSending ? '停止' : '发送'}
           onClick={isRunning || isSending ? handleStop : handleSend}
           disabled={!isRunning && !isSending && !message.trim()}
           className={`h-[60px] gap-2 ${

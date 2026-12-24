@@ -1096,7 +1096,7 @@ export function NetworkCapturePage(): React.JSX.Element {
             鸿蒙抓包
           </h1>
           <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5">
-            <button
+            <button data-button-id="view-requests" data-button-label="网络请求"
               type="button"
               onClick={() => setPanelView('requests')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -1112,7 +1112,7 @@ export function NetworkCapturePage(): React.JSX.Element {
                 </span>
               )}
             </button>
-            <button
+            <button data-button-id="view-webview" data-button-label="WebView 网页"
               type="button"
               onClick={() => setPanelView('webview')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -1170,7 +1170,7 @@ export function NetworkCapturePage(): React.JSX.Element {
               {/* 主操作：开始/停止抓包 */}
               {isProcessCaptureMode ? (
                 activeProcessStatus.state === 'capturing' ? (
-                  <Button
+                  <Button data-button-id="stop-capture" data-button-label="停止抓包"
                     variant="destructive"
                     size="sm"
                     onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
@@ -1180,7 +1180,7 @@ export function NetworkCapturePage(): React.JSX.Element {
                     <span>停止抓包</span>
                   </Button>
                 ) : activeProcessStatus.state === 'waiting' ? (
-                  <Button
+                  <Button data-button-id="stop-waiting" data-button-label="停止等待"
                     variant="destructive"
                     size="sm"
                     onClick={captureMode === 'arkhook' ? handleStopArkHookCapture : handleStopHiProfilerCapture}
@@ -1190,23 +1190,23 @@ export function NetworkCapturePage(): React.JSX.Element {
                     <span>停止等待</span>
                   </Button>
                 ) : activeProcessStatus.state === 'restarting' ? (
-                  <Button size="sm" className="gap-2 h-9" disabled>
+                  <Button data-button-id="capture-restarting" data-button-label="恢复中" size="sm" className="gap-2 h-9" disabled>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>恢复中</span>
                   </Button>
                 ) : activeProcessStatus.state === 'starting' ? (
-                  <Button size="sm" className="gap-2 h-9" disabled>
+                  <Button data-button-id="capture-starting" data-button-label="启动中" size="sm" className="gap-2 h-9" disabled>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>启动中</span>
                   </Button>
                 ) : activeProcessStatus.state === 'stopping' ? (
-                  <Button variant="destructive" size="sm" className="gap-2 h-9" disabled>
+                  <Button data-button-id="capture-stopping" data-button-label="停止中" variant="destructive" size="sm" className="gap-2 h-9" disabled>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>停止中</span>
                   </Button>
                 ) : captureMode === 'arkhook' ? (
                   <div className="inline-flex items-center h-9 rounded-md overflow-hidden shadow-sm">
-                    <Button
+                    <Button data-button-id="start-capture" data-button-label="开始抓包"
                       size="sm"
                       onClick={handleStartArkHookCapture}
                       className={
@@ -1220,7 +1220,7 @@ export function NetworkCapturePage(): React.JSX.Element {
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
+                        <Button data-button-id="arkhook-options" data-button-label="ArkHook 启动选项"
                           size="sm"
                           disabled={!selectedHiProfilerApp}
                           className={
@@ -1261,7 +1261,7 @@ export function NetworkCapturePage(): React.JSX.Element {
                     </DropdownMenu>
                   </div>
                 ) : (
-                  <Button
+                  <Button data-button-id="start-capture" data-button-label="开始抓包"
                     size="sm"
                     onClick={handleStartHiProfilerCapture}
                     className="gap-2 h-9"
@@ -1273,12 +1273,12 @@ export function NetworkCapturePage(): React.JSX.Element {
                 )
               ) : (
                 captureStatus.isCapturing ? (
-                  <Button variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2 h-9">
+                  <Button data-button-id="stop-capture" data-button-label="停止抓包" variant="destructive" size="sm" onClick={handleStopCapture} className="gap-2 h-9">
                     <Square className="h-4 w-4" />
                     <span>停止抓包</span>
                   </Button>
                 ) : (
-                  <Button size="sm" onClick={handleStartCapture} className="gap-2 h-9">
+                  <Button data-button-id="start-capture" data-button-label="开始抓包" size="sm" onClick={handleStartCapture} className="gap-2 h-9">
                     <Play className="h-4 w-4" />
                     <span>开始抓包</span>
                   </Button>
@@ -1287,7 +1287,7 @@ export function NetworkCapturePage(): React.JSX.Element {
 
               {/* Mock 支持 Sophon 和 ArkHook 模式 */}
               {(captureMode === 'sophon' || captureMode === 'arkhook') && (
-                <Button
+                <Button data-button-id="open-mock" data-button-label="Mock"
                   variant="outline"
                   size="sm"
                   onClick={() => {
@@ -1307,7 +1307,7 @@ export function NetworkCapturePage(): React.JSX.Element {
                 </Button>
               )}
 
-              <Button
+              <Button data-button-id="export-requests" data-button-label="导出网络请求"
                 variant="outline"
                 size="sm"
                 onClick={handleExportClick}

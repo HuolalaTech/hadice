@@ -28,7 +28,7 @@ export function SearchHistoryDropdown({
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-popover-foreground">
               {item}
             </span>
-            <button
+            <button data-button-id="delete-search-history" data-button-label="删除此搜索记录"
               type="button"
               className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/40 hover:bg-destructive/10 hover:text-destructive"
               title="删除此搜索记录"

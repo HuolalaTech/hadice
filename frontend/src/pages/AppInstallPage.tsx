@@ -548,7 +548,7 @@ export function AppInstallPage(): React.JSX.Element {
           <WindowToggleButton />
           <HelpToggleButton />
         </h1>
-        <Button
+        <Button data-button-id="install-history" data-button-label="安装历史"
           type="button"
           variant={isHistoryOpen ? 'secondary' : 'outline'}
           size="default"

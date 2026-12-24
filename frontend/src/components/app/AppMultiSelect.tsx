@@ -203,7 +203,7 @@ export const AppMultiSelect: React.FC<AppMultiSelectProps> = ({
   return (
     <div className={cn('relative w-full', className)}>
       {/* 触发按钮 */}
-      <Button
+      <Button data-button-id="select-apps" data-button-label="选择应用"
         variant="outline"
         onClick={() => setIsOpen(!isOpen)}
         className="w-full justify-between h-9 px-3"

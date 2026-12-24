@@ -49,7 +49,7 @@ export function PreviewDialog({
           ) : (
             <RefreshCw className="h-8 w-8 animate-spin text-white" />
           )}
-          <button
+          <button data-button-id="close-preview" data-button-label="关闭预览"
             className="absolute top-4 right-4 p-2 rounded-full bg-white/20 text-white hover:bg-white/30 transition-colors z-10"
             onClick={() => onOpenChange(false)}
             aria-label="关闭预览"

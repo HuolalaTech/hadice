@@ -189,7 +189,7 @@ export function WirelessDebugDialog({
             <Wifi className="h-5 w-5" />
             无线调试
           </DialogTitle>
-          <Button
+          <Button data-button-id="close" data-button-label="关闭" title="关闭" aria-label="关闭"
             variant="ghost"
             size="icon"
             className="h-8 w-8"
@@ -261,14 +261,14 @@ export function WirelessDebugDialog({
         )}
 
         <div className="flex justify-end gap-2">
-          <Button
+          <Button data-button-id="cancel" data-button-label="取消"
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isConnecting}
           >
             取消
           </Button>
-          <Button
+          <Button data-button-id="connect" data-button-label="连接"
             onClick={handleSubmit}
             disabled={!canSubmit || isConnecting}
             className="gap-2"

@@ -60,7 +60,7 @@ export function ModelPicker({
 
   return (
     <div ref={rootRef} className={cn('relative', className)}>
-      <button
+      <button data-button-id="select-model" data-button-label="选择模型"
         type="button"
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
@@ -103,7 +103,7 @@ export function ModelPicker({
               </div>
             ) : (
               filtered.map((model) => (
-                <button
+                <button data-button-id="choose-model" data-button-label={model}
                   key={model}
                   type="button"
                   onClick={() => commit(model)}

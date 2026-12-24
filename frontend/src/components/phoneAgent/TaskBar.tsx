@@ -85,7 +85,7 @@ export function TaskBar(): React.JSX.Element {
         
         <div className="flex items-center gap-1">
           {isRunning && (
-            <button
+            <button data-button-id="stop-task" data-button-label="停止任务"
               onClick={handleStop}
               className="p-2 rounded-md hover:bg-destructive/10 text-destructive transition-colors"
               title="停止任务"
@@ -93,14 +93,14 @@ export function TaskBar(): React.JSX.Element {
               <X className="h-4 w-4" />
             </button>
           )}
-          <button
+          <button data-button-id="chat-history" data-button-label="历史对话"
             onClick={() => setHistoryDialogOpen(true)}
             className="p-2 rounded-md hover:bg-accent transition-colors text-muted-foreground"
             title="历史对话"
           >
             <History className="h-4 w-4" />
           </button>
-          <button
+          <button data-button-id="new-chat" data-button-label="新建对话"
             onClick={handleNewChat}
             className="p-2 rounded-md hover:bg-primary/10 transition-colors text-primary"
             title="新建对话"

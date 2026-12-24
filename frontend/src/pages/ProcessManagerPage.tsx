@@ -553,7 +553,7 @@ export function ProcessManagerPage(): React.JSX.Element {
           </Select>
 
           {/* 刷新按钮 */}
-          <Button
+          <Button data-button-id="refresh" data-button-label="刷新"
             variant="outline"
             size="sm"
             onClick={() => {
@@ -723,7 +723,7 @@ export function ProcessManagerPage(): React.JSX.Element {
                     <div className="flex justify-center">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button
+                          <Button data-button-id="more-actions" data-button-label="更多操作" title="更多操作" aria-label="更多操作"
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -770,7 +770,7 @@ export function ProcessManagerPage(): React.JSX.Element {
         {searchTerm && (
           <span>
             搜索: &quot;{searchTerm}&quot;
-            <Button
+            <Button data-button-id="clear" data-button-label="清除"
               variant="link"
               size="sm"
               onClick={() => setSearchTerm('')}
@@ -829,10 +829,10 @@ export function ProcessManagerPage(): React.JSX.Element {
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setKillDialogOpen(false)} disabled={isKilling}>
+            <Button data-button-id="cancel" data-button-label="取消" variant="outline" onClick={() => setKillDialogOpen(false)} disabled={isKilling}>
               取消
             </Button>
-            <Button
+            <Button data-button-id="confirm-kill" data-button-label="确认终止"
               variant="destructive"
               onClick={handleKillProcess}
               disabled={isKilling}

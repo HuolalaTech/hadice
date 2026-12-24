@@ -60,6 +60,8 @@ function ErrorFallback({ error, resetError }: { error: unknown; resetError: () =
           {(error instanceof Error ? error.message : '未知错误')}
         </p>
         <button
+          data-button-id="reload"
+          data-button-label="重新加载"
           onClick={() => {
             resetError()
             window.location.reload()
@@ -148,7 +150,9 @@ function renderPage(
   }
   return (
     <PageProvider value={{ menuId, standalone, onNavigateTo }}>
-      {page}
+      <div data-track-menu={menuId} className="contents">
+        {page}
+      </div>
     </PageProvider>
   )
 }
@@ -422,7 +426,9 @@ function App(): React.JSX.Element {
                   onNavigateTo: setActiveMenu
                 }}
               >
-                <HdcShellPage visible={activeMenu === 'hdc-shell'} />
+                <div data-track-menu="hdc-shell" className="contents">
+                  <HdcShellPage visible={activeMenu === 'hdc-shell'} />
+                </div>
               </PageProvider>
             </div>
           )}

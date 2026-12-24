@@ -574,17 +574,17 @@ export function HdcShellPage({ visible = true }: HdcShellPageProps): React.JSX.E
           <HelpToggleButton />
         </h1>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-2" onClick={handleAddTab}>
+          <Button data-button-id="new-terminal" data-button-label="新建终端" variant="outline" size="sm" className="gap-2" onClick={handleAddTab}>
             <Plus className="h-4 w-4" />
             新建终端
           </Button>
-          <Button variant="outline" size="sm" className="gap-2" onClick={restartActiveShell}>
+          <Button data-button-id="restart-terminal" data-button-label="重启终端" variant="outline" size="sm" className="gap-2" onClick={restartActiveShell}>
             <RefreshCw className="h-4 w-4" />
             重启终端
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-2">
+              <Button data-button-id="quick-commands" data-button-label="快捷命令" variant="outline" size="sm" className="gap-2">
                 快捷命令
                 <ChevronDown className="h-4 w-4" />
               </Button>
@@ -624,7 +624,7 @@ export function HdcShellPage({ visible = true }: HdcShellPageProps): React.JSX.E
                     >
                       <div className="flex items-center justify-between w-full">
                         <div className="font-medium">{cmd.name}</div>
-                        <Button
+                        <Button data-button-id="delete-command" data-button-label="删除快捷命令" title="删除快捷命令" aria-label="删除快捷命令"
                           variant="ghost"
                           size="sm"
                           className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -656,7 +656,7 @@ export function HdcShellPage({ visible = true }: HdcShellPageProps): React.JSX.E
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId
             return (
-              <button
+              <button data-button-id="select-terminal-tab" data-button-label={tab.title}
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTabId(tab.id)}

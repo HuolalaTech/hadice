@@ -75,7 +75,7 @@ export function FileBrowserPane({
           <div className="flex items-center gap-1">
             {actionButton}
             {onCollapsePanel ? (
-              <Button
+              <Button data-button-id={collapseSide === 'right' ? 'collapse-local-files' : 'collapse-device-files'} data-button-label={collapseSide === 'right' ? '折叠本地文件' : '折叠设备文件'}
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -108,13 +108,13 @@ export function FileBrowserPane({
             onRemoveHistory={onRemovePathHistory}
           />
           <div className="flex items-center gap-1 flex-shrink-0">
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onNavigateUp}>
+            <Button data-button-id="navigate-up" data-button-label="上级目录" title="上级目录" aria-label="上级目录" variant="ghost" size="icon" className="h-8 w-8" onClick={onNavigateUp}>
               <ArrowUp className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onNavigateHome}>
+            <Button data-button-id="navigate-home" data-button-label="回到根目录" title="回到根目录" aria-label="回到根目录" variant="ghost" size="icon" className="h-8 w-8" onClick={onNavigateHome}>
               <Home className="h-4 w-4" />
             </Button>
-            <Button
+            <Button data-button-id="refresh" data-button-label="刷新" title="刷新" aria-label="刷新"
               variant="ghost"
               size="icon"
               className="h-8 w-8"
@@ -172,7 +172,7 @@ export function FileBrowserPane({
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                       {showOpenButton && !file.isDirectory && (
-                        <Button
+                        <Button data-button-id="open-in-system" data-button-label="在系统中打开"
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 hover:bg-accent hover:text-accent-foreground"
@@ -188,7 +188,7 @@ export function FileBrowserPane({
                         </Button>
                       )}
                       {!file.isDirectory && (
-                        <Button
+                        <Button data-button-id="delete-file" data-button-label="删除文件"
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 hover:bg-destructive/20 hover:text-destructive"

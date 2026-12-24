@@ -23,7 +23,7 @@ export function NoDeviceState({ icon }: NoDeviceStateProps): React.JSX.Element {
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <button data-button-id="open-help" data-button-label="打开帮助"
                 type="button"
                 onClick={() => setHelpOpen(true)}
                 className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted hover:text-foreground"

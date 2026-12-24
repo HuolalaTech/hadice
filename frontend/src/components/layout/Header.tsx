@@ -106,7 +106,7 @@ export function Header(): React.JSX.Element {
 
   return (
     <>
-      <header className="h-12 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 drag-region">
+      <header data-track-menu="header" className="h-12 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 drag-region">
         <div className="flex h-full items-center justify-between px-4 no-drag">
           {/* Logo 区域 */}
           <div className="flex items-center gap-2.5">
@@ -200,7 +200,7 @@ export function Header(): React.JSX.Element {
                             {formatDeviceDisplayName(device)}
                           </span>
                           {device.connectionType === 'TCP' && (
-                            <button
+                            <button data-button-id="disconnect-wireless" data-button-label="断开无线调试设备"
                               type="button"
                               className="ml-auto flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                               disabled={disconnectingDevice === device.connectKey}
@@ -227,7 +227,7 @@ export function Header(): React.JSX.Element {
             </div>
 
             {/* 连接诊断按钮 */}
-            <Button
+            <Button data-button-id="diagnose-connection" data-button-label="连接诊断"
               variant="outline"
               size="default"
               className="gap-1.5"

@@ -79,7 +79,7 @@ export function InstallHistoryList({
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="text-base">安装历史</CardTitle>
         <div className="flex items-center gap-2">
-        <Button
+        <Button data-button-id="close-install-history" data-button-label="关闭安装历史"
           type="button"
           variant="ghost"
           size="sm"
@@ -92,7 +92,7 @@ export function InstallHistoryList({
         </Button>
         <Dialog open={isClearDialogOpen} onOpenChange={handleClearDialogOpenChange}>
           <DialogTrigger asChild>
-            <Button
+            <Button data-button-id="clear" data-button-label="清空"
               type="button"
               variant="outline"
               size="sm"
@@ -119,11 +119,11 @@ export function InstallHistoryList({
             </DialogHeader>
             <DialogFooter>
               <DialogClose asChild>
-                <Button type="button" variant="outline" disabled={isClearing}>
+                <Button data-button-id="cancel" data-button-label="取消" type="button" variant="outline" disabled={isClearing}>
                   取消
                 </Button>
               </DialogClose>
-              <Button
+              <Button data-button-id="confirm-clear-history" data-button-label="确认清空安装记录"
                 type="button"
                 variant="destructive"
                 onClick={handleClear}
@@ -209,7 +209,7 @@ export function InstallHistoryList({
                           >
                             {item.source}
                           </div>
-                          <Button
+                          <Button data-button-id="copy-link" data-button-label="复制链接地址"
                             type="button"
                             variant="ghost"
                             size="icon"
@@ -253,7 +253,7 @@ export function InstallHistoryList({
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-2">
-                        <Button
+                        <Button data-button-id="reinstall" data-button-label="重新安装"
                           type="button"
                           variant="outline"
                           size="sm"
@@ -268,7 +268,7 @@ export function InstallHistoryList({
                           )}
                           重新安装
                         </Button>
-                        <Button
+                        <Button data-button-id="delete-install-record" data-button-label="删除安装记录"
                           type="button"
                           variant="ghost"
                           size="sm"

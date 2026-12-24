@@ -39,7 +39,7 @@ export const SuppressionRuleManager: React.FC<SuppressionRuleManagerProps> = ({ 
 
   return (
     <div className="relative">
-      <Button variant="outline" size="sm" className="gap-1" onClick={() => setIsOpen(!isOpen)}>
+      <Button data-button-id="suppression-rules" data-button-label="屏蔽规则" variant="outline" size="sm" className="gap-1" onClick={() => setIsOpen(!isOpen)}>
         <Shield className="h-4 w-4" />
         屏蔽规则
         {activeCount > 0 && (
@@ -71,7 +71,7 @@ export const SuppressionRuleManager: React.FC<SuppressionRuleManagerProps> = ({ 
                   <option key={l} value={l}>{l}</option>
                 ))}
               </select>
-              <Button size="sm" onClick={handleAdd} disabled={!newTag.trim()}>
+              <Button data-button-id="add" data-button-label="添加" title="添加" aria-label="添加" size="sm" onClick={handleAdd} disabled={!newTag.trim()}>
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
@@ -96,7 +96,7 @@ export const SuppressionRuleManager: React.FC<SuppressionRuleManagerProps> = ({ 
                     {rule.level && (
                       <span className="text-xs text-muted-foreground">Lvl: {rule.level}</span>
                     )}
-                    <button
+                    <button data-button-id="delete-rule" data-button-label="删除规则" title="删除规则" aria-label="删除规则"
                       onClick={() => removeRule(platform, rule.id)}
                       className="text-muted-foreground hover:text-destructive"
                     >

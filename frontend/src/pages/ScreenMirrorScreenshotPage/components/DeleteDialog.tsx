@@ -51,10 +51,10 @@ export function DeleteDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button data-button-id="cancel" data-button-label="取消" variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button variant="destructive" onClick={onConfirm}>
+          <Button data-button-id="delete" data-button-label="删除" variant="destructive" onClick={onConfirm}>
             删除
           </Button>
         </DialogFooter>
