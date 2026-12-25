@@ -62,12 +62,13 @@ func InjectABCWithOptions(deviceID, bundleName string, pid int, abcBytes []byte,
 		if !attachRes.Success && !strings.Contains(attachRes.Output, "successfully") {
 			return fmt.Errorf("aa attach 失败: %s %s", strings.TrimSpace(attachRes.Output), strings.TrimSpace(attachRes.Error))
 		}
-		defer func() {
-			if _, derr := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "detach", "-b", bundleName}, 5*time.Second); derr != nil {
-				log.Printf("[ArkHook] aa detach 失败: device=%s, bundle=%s, err=%v", deviceID, bundleName, derr)
-			}
-		}()
 	}
+	// 无论普通模式还是 waitForDebugger 模式，注入并关闭调试会话后都执行 aa detach 尽快释放调试状态（不影响 aa appdebug -p 持久化标记）。
+	defer func() {
+		if _, derr := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "detach", "-b", bundleName}, 5*time.Second); derr != nil {
+			log.Printf("[ArkHook] aa detach 失败: device=%s, bundle=%s, err=%v", deviceID, bundleName, derr)
+		}
+	}()
 
 	// 2. 建立临时 ark:<pid>@<pid>@Debugger 端口转发
 	localPort, err := getFreePort()

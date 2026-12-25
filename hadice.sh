@@ -194,12 +194,37 @@ cmd_menu() {
   esac
 }
 
+ensure_arkhook_abc() {
+  local hook_dir="${ROOT_DIR}/backend/arkhook/hook"
+  local need_rebuild=0
+  if [[ ! -f "${hook_dir}/install.abc" || "${hook_dir}/hook_install.js" -nt "${hook_dir}/install.abc" ]]; then
+    need_rebuild=1
+  fi
+  if [[ ! -f "${hook_dir}/uninstall.abc" || "${hook_dir}/hook_uninstall.js" -nt "${hook_dir}/uninstall.abc" ]]; then
+    need_rebuild=1
+  fi
+  if [[ "${need_rebuild}" -eq 0 ]]; then
+    return 0
+  fi
+
+  echo "==> 检测到 ArkHook JS 变更，重新编译 install.abc / uninstall.abc"
+  if ! bash "${hook_dir}/build_abc.sh"; then
+    if [[ -f "${hook_dir}/install.abc" && -f "${hook_dir}/uninstall.abc" ]]; then
+      echo "警告: 自动编译 ArkHook .abc 失败（可能未安装 DevEco Studio / es2abc），将沿用现有 .abc 文件。" >&2
+      return 0
+    fi
+    echo "错误: 缺少 install.abc / uninstall.abc 且无法通过 es2abc 编译。" >&2
+    return 1
+  fi
+}
+
 cmd_dev() {
   setup_android_env
   need_cmd go
   need_cmd task
   need_cmd wails3
   need_cmd npm
+  ensure_arkhook_abc
 
   if [[ ! -d frontend/node_modules ]]; then
     echo "==> frontend: npm install"
@@ -219,6 +244,7 @@ cmd_build() {
   need_cmd go
   need_cmd npm
   ensure_cienv
+  ensure_arkhook_abc
   local target
   target="$(normalize_target "${1:-}")"
   case "$target" in
@@ -249,6 +275,7 @@ cmd_app() {
   need_cmd go
   need_cmd npm
   ensure_cienv
+  ensure_arkhook_abc
   local target
   target="$(normalize_target "${1:-}")"
   case "$target" in

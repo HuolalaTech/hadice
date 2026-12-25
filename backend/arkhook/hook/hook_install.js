@@ -43,9 +43,15 @@
     return new Uint8Array(bytes).buffer
   }
 
-  function findMatchingMockRule(url, method, headers, body) {
+  function findMatchingMockRule(url, method, headers, bodyOrGetter) {
     try {
       if (!mockConfig || !mockConfig.enabled || !Array.isArray(mockConfig.rules)) return null
+      let cachedBody = null
+      const resolveBody = () => {
+        if (cachedBody !== null) return cachedBody
+        cachedBody = typeof bodyOrGetter === 'function' ? String(bodyOrGetter() || '') : String(bodyOrGetter || '')
+        return cachedBody
+      }
       for (let i = 0; i < mockConfig.rules.length; i++) {
         const rule = mockConfig.rules[i]
         if (!rule || !rule.enabled || !rule.matchCondition) continue
@@ -70,14 +76,15 @@
         if (cond.bodyPattern) {
           const bp = String(cond.bodyPattern).trim()
           if (bp) {
+            const body = resolveBody()
             let bodyMatched = false
             if (cond.bodyRegex === false) {
-              bodyMatched = (body || '').toLowerCase().indexOf(bp.toLowerCase()) !== -1
+              bodyMatched = body.toLowerCase().indexOf(bp.toLowerCase()) !== -1
             } else {
               try {
-                bodyMatched = new RegExp(bp, 'i').test(body || '')
+                bodyMatched = new RegExp(bp, 'i').test(body)
               } catch (e) {
-                bodyMatched = (body || '').toLowerCase().indexOf(bp.toLowerCase()) !== -1
+                bodyMatched = body.toLowerCase().indexOf(bp.toLowerCase()) !== -1
               }
             }
             if (!bodyMatched) continue
@@ -425,6 +432,19 @@
     } catch (e) {}
   }
 
+  function deferReport(fn) {
+    if (uninstalled) return;
+    try {
+      setTimeout(() => {
+        if (!uninstalled) {
+          try { fn(); } catch (e) {}
+        }
+      }, 0);
+    } catch (e) {
+      try { fn(); } catch (err) {}
+    }
+  }
+
   function nextId() {
     seq += 1;
     return `arkhook-${Date.now()}-${seq}`;
@@ -520,23 +540,36 @@
           const startTime = Date.now();
           const method = String((options && options.method) || 'GET').toUpperCase();
           const reqUrl = String(url || '');
-          const reqHeaders = normalizeHeaders(options && options.header);
-          const reqBody = options ? serializeBody(options.extraData) : '';
-          const matchedRule = findMatchingMockRule(reqUrl, method, reqHeaders, reqBody);
+          const rawReqHeader = options ? options.header : null;
+          const rawReqExtraData = options ? options.extraData : undefined;
+          let serializedReqBody = null;
+          const getReqBody = () => {
+            if (serializedReqBody === null) {
+              serializedReqBody = rawReqExtraData !== undefined ? serializeBody(rawReqExtraData) : '';
+            }
+            return serializedReqBody;
+          };
+          const matchedRule = findMatchingMockRule(reqUrl, method, null, getReqBody);
 
           const report = (err, data, isMocked, rule) => {
-            try {
-              const respHeaders = data ? normalizeHeaders(data.header || data.headerWithCookies) : null;
-              const respBody = data ? serializeBody(data.result) : '';
+            const duration = Math.max(0, Date.now() - startTime);
+            const rawRespHeader = data ? (data.header || data.headerWithCookies) : null;
+            const rawRespResult = data ? data.result : undefined;
+            const statusCode = (data && typeof data.responseCode === 'number') ? data.responseCode : 0;
+            deferReport(() => {
+              const reqHeaders = normalizeHeaders(rawReqHeader);
+              const reqBody = getReqBody();
+              const respHeaders = rawRespHeader ? normalizeHeaders(rawRespHeader) : null;
+              const respBody = rawRespResult !== undefined ? serializeBody(rawRespResult) : '';
               emitRecord({
                 type: 'http_event',
                 source: 'net.http',
                 id: nextId(),
                 timestamp: startTime,
-                duration: Math.max(0, Date.now() - startTime),
+                duration,
                 method,
                 url: reqUrl,
-                statusCode: (data && typeof data.responseCode === 'number') ? data.responseCode : 0,
+                statusCode,
                 requestHeaders: reqHeaders,
                 responseHeaders: respHeaders,
                 requestBody: reqBody,
@@ -546,7 +579,7 @@
                 mockRuleId: isMocked && rule ? String(rule.id || '') : '',
                 mockRuleName: isMocked && rule ? String(rule.name || '') : '',
               });
-            } catch (e) {}
+            });
           };
 
           // Replace 模式：短路不发真实请求，直接返回 Mock 响应
@@ -602,6 +635,79 @@
 
       if (proto && typeof proto.requestInStream === 'function') {
         const origStream = proto.requestInStream;
+        const streamStateMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+        const getStreamState = (inst) => {
+          if (!streamStateMap || !inst || typeof inst !== 'object') return null;
+          let st = streamStateMap.get(inst);
+          if (!st) {
+            st = { active: null, wrapped: new Map() };
+            streamStateMap.set(inst, st);
+          }
+          return st;
+        };
+
+        // 鸿蒙 @ohos.net.http 的 on('headersReceive' / 'dataReceive') 为单回调槽位，
+        // 若在 requestInStream 内直接 this.on(...) 会覆盖宿主已注册的回调，导致流式下载（如地图瓦片）收不到数据。
+        // 因此通过包装 proto.on / proto.off 以旁路（tee）方式采集，绝不覆盖宿主监听器。
+        if (streamStateMap && typeof proto.on === 'function') {
+          const origOn = proto.on;
+          proto.on = function (event, listener) {
+            if (
+              (event === 'headersReceive' || event === 'dataReceive') &&
+              typeof listener === 'function'
+            ) {
+              const st = getStreamState(this);
+              if (st) {
+                const eventKey = `${event}:`;
+                const proxyListener = function () {
+                  try {
+                    const cur = streamStateMap.get(this);
+                    if (cur && cur.active) {
+                      if (event === 'headersReceive') {
+                        cur.active.onHeaders(arguments[0]);
+                      } else {
+                        cur.active.onData(arguments[0]);
+                      }
+                    }
+                  } catch (e) {}
+                  return listener.apply(this, arguments);
+                };
+                st.wrapped.set(listener, proxyListener);
+                st.wrapped.set(eventKey, proxyListener);
+                const nextArgs = Array.prototype.slice.call(arguments);
+                nextArgs[1] = proxyListener;
+                return origOn.apply(this, nextArgs);
+              }
+            }
+            return origOn.apply(this, arguments);
+          };
+          restoreFns.push(() => { proto.on = origOn; });
+        }
+
+        if (streamStateMap && typeof proto.off === 'function') {
+          const origOff = proto.off;
+          proto.off = function (event, listener) {
+            if (event === 'headersReceive' || event === 'dataReceive') {
+              const st = streamStateMap.get(this);
+              if (st) {
+                if (typeof listener === 'function') {
+                  const proxy = st.wrapped.get(listener);
+                  if (proxy) {
+                    st.wrapped.delete(listener);
+                    const nextArgs = Array.prototype.slice.call(arguments);
+                    nextArgs[1] = proxy;
+                    return origOff.apply(this, nextArgs);
+                  }
+                } else {
+                  st.wrapped.delete(`${event}:`);
+                }
+              }
+            }
+            return origOff.apply(this, arguments);
+          };
+          restoreFns.push(() => { proto.off = origOff; });
+        }
+
         proto.requestInStream = function (url, optionsOrCb, maybeCb) {
           let options = null;
           let cb = null;
@@ -617,61 +723,81 @@
           const startTime = Date.now();
           const method = String((options && options.method) || 'GET').toUpperCase();
           const reqUrl = String(url || '');
-          const reqHeaders = normalizeHeaders(options && options.header);
-          const reqBody = options ? serializeBody(options.extraData) : '';
-          let respHeaders = null;
+          const rawReqHeader = options ? options.header : null;
+          const rawReqExtraData = options ? options.extraData : undefined;
+          let rawRespHeaders = null;
           let streamBody = '';
           let streamOverflow = false;
+          let binaryBytes = 0;
+          let isBinaryStream = false;
 
-          const onHeaders = (hdr) => {
-            respHeaders = normalizeHeaders(hdr);
-          };
-          const onData = (chunk) => {
-            if (streamOverflow) return;
-            const text = serializeBody(chunk);
-            if (streamBody.length + text.length > MAX_BODY_CHARS) {
-              streamBody += text.slice(0, Math.max(0, MAX_BODY_CHARS - streamBody.length));
-              streamOverflow = true;
-            } else {
-              streamBody += text;
-            }
-          };
-
-          try {
-            if (typeof this.on === 'function') {
-              this.on('headersReceive', onHeaders);
-              this.on('dataReceive', onData);
-            }
-          } catch (e) {}
-
-          const cleanupListeners = () => {
-            try {
-              if (typeof this.off === 'function') {
-                this.off('headersReceive', onHeaders);
-                this.off('dataReceive', onData);
+          const collector = {
+            onHeaders: (hdr) => {
+              rawRespHeaders = hdr;
+            },
+            onData: (chunk) => {
+              if (chunk instanceof ArrayBuffer) {
+                if (isBinaryStream) {
+                  binaryBytes += chunk.byteLength;
+                  return;
+                }
+                const u8 = new Uint8Array(chunk);
+                const checkLen = Math.min(u8.byteLength, 256);
+                for (let i = 0; i < checkLen; i++) {
+                  if (u8[i] === 0) {
+                    isBinaryStream = true;
+                    binaryBytes += u8.byteLength;
+                    streamBody = '';
+                    return;
+                  }
+                }
               }
-            } catch (e) {}
+              if (isBinaryStream || streamOverflow) return;
+              const text = serializeBody(chunk);
+              if (streamBody.length + text.length > MAX_BODY_CHARS) {
+                streamBody += text.slice(0, Math.max(0, MAX_BODY_CHARS - streamBody.length));
+                streamOverflow = true;
+              } else {
+                streamBody += text;
+              }
+            },
+          };
+
+          const st = getStreamState(this);
+          if (st) {
+            st.active = collector;
+          }
+
+          const cleanupCollector = () => {
+            if (st && st.active === collector) {
+              st.active = null;
+            }
           };
 
           const report = (err, statusCode) => {
-            cleanupListeners();
-            try {
+            cleanupCollector();
+            const duration = Math.max(0, Date.now() - startTime);
+            const finalBody = isBinaryStream
+              ? `[Binary ${binaryBytes} bytes]`
+              : (streamOverflow ? (streamBody + '...(truncated)') : streamBody);
+            const respHdrSnap = rawRespHeaders;
+            deferReport(() => {
               emitRecord({
                 type: 'http_event',
                 source: 'net.http.stream',
                 id: nextId(),
                 timestamp: startTime,
-                duration: Math.max(0, Date.now() - startTime),
+                duration,
                 method,
                 url: reqUrl,
                 statusCode: typeof statusCode === 'number' ? statusCode : 0,
-                requestHeaders: reqHeaders,
-                responseHeaders: respHeaders,
-                requestBody: reqBody,
-                responseBody: streamOverflow ? (streamBody + '...(truncated)') : streamBody,
+                requestHeaders: normalizeHeaders(rawReqHeader),
+                responseHeaders: respHdrSnap ? normalizeHeaders(respHdrSnap) : null,
+                requestBody: rawReqExtraData !== undefined ? serializeBody(rawReqExtraData) : '',
+                responseBody: finalBody,
                 error: extractErrorMessage(err),
               });
-            } catch (e) {}
+            });
           };
 
           if (cb) {
@@ -709,20 +835,28 @@
         const startTime = Date.now();
         let method = 'GET';
         let reqUrl = '';
-        let reqHeaders = null;
-        let reqBody = '';
+        let rawReqHeaders = null;
+        let rawReqContent = undefined;
         try {
           if (typeof request === 'string') {
             reqUrl = request;
           } else if (request && typeof request === 'object') {
             method = String(request.method || 'GET').toUpperCase();
             reqUrl = request.url ? String(request.url.href || request.url) : '';
-            reqHeaders = normalizeHeaders(request.headers);
-            reqBody = serializeBody(request.content);
+            rawReqHeaders = request.headers;
+            rawReqContent = request.content;
           }
         } catch (e) {}
 
-        const matchedRule = findMatchingMockRule(reqUrl, method, reqHeaders, reqBody);
+        let serializedReqBody = null;
+        const getReqBody = () => {
+          if (serializedReqBody === null) {
+            serializedReqBody = rawReqContent !== undefined ? serializeBody(rawReqContent) : '';
+          }
+          return serializedReqBody;
+        };
+
+        const matchedRule = findMatchingMockRule(reqUrl, method, null, getReqBody);
         if (matchedRule && matchedRule.responseMode === 'replace') {
           const cfg = matchedRule.responseConfig || {};
           const bodyStr = cfg.body != null ? String(cfg.body) : '';
@@ -742,23 +876,26 @@
             toString() { return bodyStr; },
             toJSON() { try { return JSON.parse(bodyStr); } catch (e) { return null; } },
           };
-          emitRecord({
-            type: 'http_event',
-            source: 'net.rcp',
-            id: nextId(),
-            timestamp: startTime,
-            duration: Math.max(0, Date.now() - startTime),
-            method,
-            url: reqUrl,
-            statusCode: mockResp.statusCode,
-            requestHeaders: reqHeaders,
-            responseHeaders: normalizeHeaders(headers),
-            requestBody: reqBody,
-            responseBody: bodyStr,
-            error: '',
-            mocked: true,
-            mockRuleId: String(matchedRule.id || ''),
-            mockRuleName: String(matchedRule.name || ''),
+          const duration = Math.max(0, Date.now() - startTime);
+          deferReport(() => {
+            emitRecord({
+              type: 'http_event',
+              source: 'net.rcp',
+              id: nextId(),
+              timestamp: startTime,
+              duration,
+              method,
+              url: reqUrl,
+              statusCode: mockResp.statusCode,
+              requestHeaders: normalizeHeaders(rawReqHeaders),
+              responseHeaders: normalizeHeaders(headers),
+              requestBody: getReqBody(),
+              responseBody: bodyStr,
+              error: '',
+              mocked: true,
+              mockRuleId: String(matchedRule.id || ''),
+              mockRuleName: String(matchedRule.name || ''),
+            });
           });
           return Promise.resolve(mockResp);
         }
@@ -767,31 +904,45 @@
         if (ret && typeof ret.then === 'function') {
           return ret.then(
             (resp) => {
+              const duration = Math.max(0, Date.now() - startTime);
               let finalResp = resp;
               let isMocked = false;
-              try {
-                let respBody = '';
-                if (resp) {
+              let overrideBody = null;
+              if (matchedRule && matchedRule.responseMode === 'override' && resp) {
+                try {
+                  let respBody = '';
                   if (typeof resp.toString === 'function') {
                     try { respBody = truncateStr(resp.toString()); } catch (e) {}
                   }
                   if (!respBody && resp.body !== undefined) {
                     respBody = serializeBody(resp.body);
                   }
-                }
-                if (matchedRule && matchedRule.responseMode === 'override' && respBody) {
-                  const { text, changed } = applyOverrideRules(
-                    respBody,
-                    matchedRule.responseConfig && matchedRule.responseConfig.replaceRules
-                  );
-                  if (changed) {
-                    isMocked = true;
-                    respBody = text;
-                    finalResp = Object.assign(Object.create(Object.getPrototypeOf(resp) || Object.prototype), resp, {
-                      body: encodeUtf8ToArrayBuffer(text),
-                      toString() { return text; },
-                      toJSON() { try { return JSON.parse(text); } catch (e) { return null; } },
-                    });
+                  if (respBody) {
+                    const { text, changed } = applyOverrideRules(
+                      respBody,
+                      matchedRule.responseConfig && matchedRule.responseConfig.replaceRules
+                    );
+                    if (changed) {
+                      isMocked = true;
+                      overrideBody = text;
+                      finalResp = Object.assign(Object.create(Object.getPrototypeOf(resp) || Object.prototype), resp, {
+                        body: encodeUtf8ToArrayBuffer(text),
+                        toString() { return text; },
+                        toJSON() { try { return JSON.parse(text); } catch (e) { return null; } },
+                      });
+                    }
+                  }
+                } catch (e) {}
+              }
+              const reportedResp = finalResp;
+              deferReport(() => {
+                let respBody = overrideBody !== null ? overrideBody : '';
+                if (overrideBody === null && reportedResp) {
+                  if (typeof reportedResp.toString === 'function') {
+                    try { respBody = truncateStr(reportedResp.toString()); } catch (e) {}
+                  }
+                  if (!respBody && reportedResp.body !== undefined) {
+                    respBody = serializeBody(reportedResp.body);
                   }
                 }
                 emitRecord({
@@ -799,40 +950,41 @@
                   source: 'net.rcp',
                   id: nextId(),
                   timestamp: startTime,
-                  duration: Math.max(0, Date.now() - startTime),
+                  duration,
                   method,
                   url: reqUrl,
-                  statusCode: (finalResp && typeof finalResp.statusCode === 'number') ? finalResp.statusCode : 0,
-                  requestHeaders: reqHeaders,
-                  responseHeaders: finalResp ? normalizeHeaders(finalResp.headers) : null,
-                  requestBody: reqBody,
+                  statusCode: (reportedResp && typeof reportedResp.statusCode === 'number') ? reportedResp.statusCode : 0,
+                  requestHeaders: normalizeHeaders(rawReqHeaders),
+                  responseHeaders: reportedResp ? normalizeHeaders(reportedResp.headers) : null,
+                  requestBody: getReqBody(),
                   responseBody: respBody,
                   error: '',
                   mocked: isMocked,
                   mockRuleId: isMocked && matchedRule ? String(matchedRule.id || '') : '',
                   mockRuleName: isMocked && matchedRule ? String(matchedRule.name || '') : '',
                 });
-              } catch (e) {}
+              });
               return finalResp;
             },
             (err) => {
-              try {
+              const duration = Math.max(0, Date.now() - startTime);
+              deferReport(() => {
                 emitRecord({
                   type: 'http_event',
                   source: 'net.rcp',
                   id: nextId(),
                   timestamp: startTime,
-                  duration: Math.max(0, Date.now() - startTime),
+                  duration,
                   method,
                   url: reqUrl,
                   statusCode: 0,
-                  requestHeaders: reqHeaders,
+                  requestHeaders: normalizeHeaders(rawReqHeaders),
                   responseHeaders: null,
-                  requestBody: reqBody,
+                  requestBody: getReqBody(),
                   responseBody: '',
                   error: extractErrorMessage(err),
                 });
-              } catch (e) {}
+              });
               throw err;
             }
           );
