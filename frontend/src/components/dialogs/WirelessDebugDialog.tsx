@@ -9,6 +9,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useDeviceStore } from "@/store/deviceStore";
 import { captureEvent, capturePostHogException } from "@/lib/posthog";
@@ -16,6 +17,8 @@ import type { Device, Platform } from "@/types/hdc";
 import * as App from "../../../bindings/Hadice/backend/appservice";
 
 const WIRELESS_ADDRESS_PLACEHOLDER = "192.168.1.50:36000";
+const PAIR_PORT_PLACEHOLDER = "41234";
+const PAIR_CODE_LENGTH = 6;
 const FULLWIDTH_COLON_ERROR =
   "IP地址和端口中不能使用中文冒号，请使用英文冒号 :";
 
@@ -51,6 +54,9 @@ export function WirelessDebugDialog({
   const [platform, setPlatform] = useState<Platform>("android");
   const [androidAddress, setAndroidAddress] = useState("");
   const [harmonyAddress, setHarmonyAddress] = useState("");
+  const [androidPairEnabled, setAndroidPairEnabled] = useState(false);
+  const [pairPort, setPairPort] = useState("");
+  const [pairCode, setPairCode] = useState("");
   const [isConnecting, setIsConnecting] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"info" | "success" | "error">(
@@ -61,6 +67,8 @@ export function WirelessDebugDialog({
   const currentAddress =
     platform === "android" ? androidAddress : harmonyAddress;
   const hasFullwidthColon = currentAddress.includes("：");
+  const needsPair = platform === "android" && androidPairEnabled;
+  const pairCodeDigits = pairCode.replace(/\D/g, "");
 
   useEffect(() => {
     if (hasFullwidthColon) {
@@ -71,15 +79,45 @@ export function WirelessDebugDialog({
     }
   }, [hasFullwidthColon, message]);
 
+  // 关闭弹窗时清掉一次性内容：配对码/配对端口用完即失效，连接结果也只对本次有效。
+  // IP 地址保留，便于下次重连同一台设备。
+  useEffect(() => {
+    if (!open) {
+      setAndroidPairEnabled(false);
+      setPairPort("");
+      setPairCode("");
+      setMessage("");
+      setMessageType("info");
+      setOutput("");
+    }
+  }, [open]);
+
   const canSubmit = useMemo(() => {
     if (hasFullwidthColon) {
       return false;
     }
     if (platform === "android") {
-      return Boolean(androidAddress.trim());
+      if (!androidAddress.trim()) {
+        return false;
+      }
+      if (androidPairEnabled) {
+        return (
+          /^\d+$/.test(pairPort.trim()) &&
+          pairCodeDigits.length === PAIR_CODE_LENGTH
+        );
+      }
+      return true;
     }
     return Boolean(harmonyAddress.trim());
-  }, [platform, androidAddress, harmonyAddress, hasFullwidthColon]);
+  }, [
+    platform,
+    androidAddress,
+    harmonyAddress,
+    hasFullwidthColon,
+    androidPairEnabled,
+    pairPort,
+    pairCodeDigits,
+  ]);
 
   const selectConnectedDevice = async (
     result: WirelessDebugResult,
@@ -133,16 +171,19 @@ export function WirelessDebugDialog({
     }
 
     setIsConnecting(true);
-    setMessageState("正在连接无线调试设备...", "info");
+    setMessageState(
+      needsPair ? "正在配对并连接无线调试设备..." : "正在连接无线调试设备...",
+      "info",
+    );
     setOutput("");
 
     try {
       const result = (await App.ConnectWirelessDebugDevice({
         platform,
-        mode: "connectOnly",
+        mode: needsPair ? "pairAndConnect" : "connectOnly",
         host: "",
-        pairPort: "",
-        pairCode: "",
+        pairPort: needsPair ? pairPort.trim() : "",
+        pairCode: needsPair ? pairCodeDigits : "",
         connectPort: "",
         address:
           platform === "android"
@@ -218,6 +259,54 @@ export function WirelessDebugDialog({
                 autoComplete="off"
               />
             </label>
+
+            <div className="space-y-3 pt-1">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox
+                  checked={androidPairEnabled}
+                  onCheckedChange={(checked) =>
+                    setAndroidPairEnabled(checked === true)
+                  }
+                />
+                首次连接需要配对（Android 11+）
+              </label>
+              {androidPairEnabled ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="space-y-1.5">
+                    <span className="text-sm font-normal text-muted-foreground">
+                      配对端口
+                    </span>
+                    <Input
+                      value={pairPort}
+                      onChange={(event) =>
+                        setPairPort(event.target.value.replace(/\D/g, ""))
+                      }
+                      placeholder={PAIR_PORT_PLACEHOLDER}
+                      inputMode="numeric"
+                      autoComplete="off"
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-sm font-normal text-muted-foreground">
+                      6 位配对码
+                    </span>
+                    <Input
+                      value={pairCode}
+                      onChange={(event) =>
+                        setPairCode(
+                          event.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, PAIR_CODE_LENGTH),
+                        )
+                      }
+                      placeholder="123456"
+                      inputMode="numeric"
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+              ) : null}
+            </div>
           </TabsContent>
 
           <TabsContent value="harmonyos" className="space-y-4 pt-2">
@@ -291,6 +380,10 @@ export function WirelessDebugDialog({
             </div>
             <div>2. 无线调试页面会显示“IP地址和端口”。</div>
             <div>3. 将该内容填入上方“IP地址和端口”输入框后点击连接。</div>
+            <div>
+              4. 首次连接（Android 11+）需勾选“首次连接需要配对”，填手机“使用配对码配对设备”
+              弹窗里的配对端口和 6 位配对码；连接端口与配对端口是两个不同的端口。
+            </div>
           </div>
         </div>
       </DialogContent>
