@@ -15,6 +15,10 @@ func (a *App) PullAppSqlSnapshot(deviceId string, platform string, packageName s
 	return appsql.PullSnapshot(deviceId, platform, packageName)
 }
 
+func (a *App) StopAppSqlPull() {
+	appsql.StopPull()
+}
+
 func (a *App) ListAppSqlTables(dbPath string) ([]appsql.TableInfo, error) {
 	return appsql.ListTables(dbPath)
 }

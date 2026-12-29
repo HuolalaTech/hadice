@@ -7,12 +7,24 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"Hadice/backend/adb"
 	"Hadice/backend/cacheextract"
 	"Hadice/backend/hdc"
 )
+
+var pullStop atomic.Bool
+
+func StopPull() { pullStop.Store(true) }
+
+func pullStopped() error {
+	if pullStop.Load() {
+		return fmt.Errorf("已停止拉取")
+	}
+	return nil
+}
 
 const maxDBSize = 50 << 20
 
@@ -45,6 +57,8 @@ func PullSnapshot(deviceID, platform, packageName string) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	pullStop.Store(false)
+	defer pullStop.Store(false)
 	var files []DBFile
 	if platform == "android" {
 		files, err = pullAndroid(deviceID, packageName, dir)
@@ -57,7 +71,7 @@ func PullSnapshot(deviceID, platform, packageName string) (*Snapshot, error) {
 	}
 	snap := &Snapshot{Dir: dir, Files: files, Pulled: time.Now().Format("15:04:05")}
 	if len(files) == 0 {
-		snap.Warning = "未找到 .db 文件。请确认是 Debug 包，并先打开该应用"
+		snap.Warning = "未找到可读取的 SQLite 数据库。请确认是 Debug 包，并先打开该应用"
 	}
 	return snap, nil
 }
@@ -68,15 +82,25 @@ func pullAndroid(deviceID, pkg, dir string) ([]DBFile, error) {
 		return nil, fmt.Errorf("该应用无法读取沙箱，请安装 Debug 包后再试")
 	}
 	ls, err := adb.ExecuteAdbWithTimeout([]string{"-s", deviceID, "shell", "run-as", pkg, "ls", "databases"}, 10*time.Second)
+	lsText := ""
+	if ls != nil {
+		lsText = ls.Output + ls.Error
+	}
+	if strings.Contains(lsText, "No such file") {
+		return []DBFile{}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("列出数据库失败: %w", err)
 	}
-	if ls == nil || strings.Contains(ls.Output, "No such file") {
+	if ls == nil {
 		return []DBFile{}, nil
 	}
 	names := splitNames(ls.Output)
 	var files []DBFile
 	for _, name := range names {
+		if err := pullStopped(); err != nil {
+			return nil, err
+		}
 		if isSidecarName(name) {
 			continue
 		}
@@ -114,29 +138,17 @@ func pullAndroidFile(deviceID, pkg, remote, local string) error {
 }
 
 func pullHarmony(deviceID, bundle, dir string) ([]DBFile, error) {
-	findOut, err := hdc.ExecuteHdcWithTimeout([]string{
-		"-t", deviceID, "shell", "-b", bundle,
-		"find", "data/storage/el2/base", "-type", "f",
-	}, 20*time.Second)
+	paths, err := harmonyDBPaths(deviceID, bundle)
 	if err != nil {
-		return nil, fmt.Errorf("无法进入应用沙箱。请确认是 Debug 签名包，并先打开该应用")
-	}
-	output := ""
-	if findOut != nil {
-		output = findOut.Output
+		return nil, err
 	}
 	var files []DBFile
-	seen := map[string]bool{}
-	for _, line := range strings.Split(output, "\n") {
-		p := strings.TrimSpace(strings.TrimPrefix(line, "./"))
-		if p == "" || strings.Contains(p, "..") {
-			continue
+	for _, p := range paths {
+		if err := pullStopped(); err != nil {
+			return nil, err
 		}
-		name := path.Base(p)
-		if isSidecarName(name) || seen[name] {
-			continue
-		}
-		local := filepath.Join(dir, name)
+		localName := harmonyLocalName(p)
+		local := filepath.Join(dir, localName)
 		if err := pullHarmonyFile(deviceID, bundle, p, local); err != nil {
 			continue
 		}
@@ -145,20 +157,134 @@ func pullHarmony(deviceID, bundle, dir string) ([]DBFile, error) {
 			_ = os.Remove(local)
 			continue
 		}
-		wal := pullSidecars(func(extra, dest string) error {
-			remote := path.Join(path.Dir(p), extra)
-			if path.Dir(p) == "." {
-				remote = extra
-			}
-			return pullHarmonyFile(deviceID, bundle, remote, dest)
-		}, dir, name)
-		seen[name] = true
-		files = append(files, DBFile{Name: name, Path: local, Size: info.Size(), Wal: wal})
+		wal := pullHarmonySidecars(deviceID, bundle, p, dir, localName)
+		files = append(files, DBFile{
+			Name: strings.TrimPrefix(p, "data/storage/el2/"),
+			Path: local,
+			Size: info.Size(),
+			Wal:  wal,
+		})
 	}
 	return files, nil
 }
 
+func harmonyDBPaths(deviceID, bundle string) ([]string, error) {
+	var lines []string
+	entered := false
+	for _, args := range [][]string{
+		{"find", "data/storage/el2/database", "-type", "f"},
+		{"find", "data/storage/el2/base", "-type", "f", "-name", "*.db"},
+		{"find", "data/storage/el2/base", "-type", "f", "-name", "*.sqlite"},
+		{"find", "data/storage/el2/base", "-type", "f", "-name", "*.sqlite3"},
+	} {
+		cmd := append([]string{"-t", deviceID, "shell", "-b", bundle}, args...)
+		if err := pullStopped(); err != nil {
+			return nil, err
+		}
+		out, err := hdc.ExecuteHdcWithTimeout(cmd, 20*time.Second)
+		if out != nil && strings.Contains(out.Output, "data/storage/") {
+			entered = true
+			lines = append(lines, strings.Split(out.Output, "\n")...)
+			continue
+		}
+		if err == nil {
+			entered = true
+		}
+	}
+	if !entered {
+		return nil, fmt.Errorf("无法进入应用沙箱。请确认是 Debug 签名包，并先打开该应用")
+	}
+	paths := filterHarmonyDBPaths(lines)
+	if len(paths) == 0 {
+		// ponytail: 部分版本 find 不可用，退回列 rdb 目录；升：再扫 haps 下 *.db
+		paths = listHarmonyDBDirs(deviceID, bundle)
+	}
+	return paths, nil
+}
+
+func listHarmonyDBDirs(deviceID, bundle string) []string {
+	dirs := []string{
+		"data/storage/el2/database/rdb",
+		"data/storage/el2/database/entry/rdb",
+	}
+	var lines []string
+	for _, d := range dirs {
+		r, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "-b", bundle, "ls", d}, 8*time.Second)
+		if err != nil || r == nil {
+			continue
+		}
+		for _, name := range splitNames(r.Output) {
+			lines = append(lines, d+"/"+name)
+		}
+	}
+	return filterHarmonyDBPaths(lines)
+}
+
+func filterHarmonyDBPaths(lines []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, line := range lines {
+		p := strings.TrimSpace(strings.TrimPrefix(line, "./"))
+		if !isHarmonyDBCandidate(p) || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+func isHarmonyDBCandidate(p string) bool {
+	if p == "" || strings.Contains(p, "..") || strings.HasPrefix(p, "find:") || strings.Contains(p, "[Fail]") {
+		return false
+	}
+	if !strings.HasPrefix(p, "data/storage/el2/") {
+		return false
+	}
+	if strings.Contains(p, "/cache/") || strings.Contains(p, "/key/") || strings.Contains(p, "/lock/") {
+		return false
+	}
+	name := path.Base(p)
+	if isHarmonySidecarName(name) {
+		return false
+	}
+	lower := strings.ToLower(name)
+	if strings.HasSuffix(lower, ".db") || strings.HasSuffix(lower, ".sqlite") || strings.HasSuffix(lower, ".sqlite3") {
+		return true
+	}
+	return strings.Contains(p, "/database/")
+}
+
+func isHarmonySidecarName(name string) bool {
+	lower := strings.ToLower(name)
+	return isSidecarName(name) || strings.HasSuffix(lower, "-dwr") || strings.HasSuffix(lower, "-compare")
+}
+
+func harmonyLocalName(p string) string {
+	return strings.ReplaceAll(strings.TrimPrefix(p, "data/storage/el2/"), "/", "_")
+}
+
+func pullHarmonySidecars(deviceID, bundle, remote, dir, localName string) bool {
+	wal := false
+	for _, suf := range []string{"-wal", "-shm"} {
+		dest := filepath.Join(dir, localName+suf)
+		if err := pullHarmonyFile(deviceID, bundle, remote+suf, dest); err != nil {
+			_ = os.Remove(dest)
+			continue
+		}
+		if suf == "-wal" && walHeaderOK(dest) {
+			wal = true
+		} else if suf == "-wal" {
+			_ = os.Remove(dest)
+		}
+	}
+	return wal
+}
+
 func pullHarmonyFile(deviceID, bundle, remote, local string) error {
+	if err := pullStopped(); err != nil {
+		return err
+	}
 	tmp := fmt.Sprintf("/data/local/tmp/hadice-sql-%d-%s", time.Now().UnixNano(), path.Base(remote))
 	defer func() {
 		_, _ = hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "rm", "-f", tmp}, 5*time.Second)

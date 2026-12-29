@@ -47,6 +47,7 @@ export function AppSqlitePage({ embedded = false }: { embedded?: boolean } = {})
   const [error, setError] = useState('')
   const [loadingApps, setLoadingApps] = useState(false)
   const [pulling, setPulling] = useState(false)
+  const pullSeq = useRef(0)
   const deviceId = selectedDevice?.connectKey || ''
   const [appQuery, setAppQuery] = useState('')
   const [appOpen, setAppOpen] = useState(false)
@@ -71,6 +72,12 @@ export function AppSqlitePage({ embedded = false }: { embedded?: boolean } = {})
   }, [selectedDevice])
 
   useEffect(() => { void loadApps() }, [loadApps])
+
+  useEffect(() => {
+    if (!warning) return
+    const t = window.setTimeout(() => setWarning(''), 2000)
+    return () => window.clearTimeout(t)
+  }, [warning])
 
   useEffect(() => {
     setAppHistory(loadSearchHistory(deviceId, APP_SEARCH_HISTORY_KEY))
@@ -111,11 +118,17 @@ export function AppSqlitePage({ embedded = false }: { embedded?: boolean } = {})
 
   const pullSnapshot = async (): Promise<void> => {
     if (!selectedDevice || !packageName) return
+    const seq = ++pullSeq.current
     setPulling(true)
     setError('')
+    setWarning('')
     try {
       if (snapshotDir) await appSqliteAPI.clearSnapshot(snapshotDir)
       const snap = await appSqliteAPI.pullSnapshot(selectedDevice.connectKey, devicePlatform(selectedDevice.platform), packageName)
+      if (seq !== pullSeq.current) {
+        await appSqliteAPI.clearSnapshot(snap.dir)
+        return
+      }
       setSnapshotDir(snap.dir)
       setFiles(snap.files)
       setPulledAt(snap.pulled)
@@ -127,12 +140,34 @@ export function AppSqlitePage({ embedded = false }: { embedded?: boolean } = {})
       setFormattedCells(new Set())
       if (snap.files[0]) await openDb(snap.files[0].path)
     } catch (err) {
+      if (seq !== pullSeq.current) return
+      const message = err instanceof Error ? err.message : '拉取快照失败'
       setFiles([])
+      setDbPath('')
+      setTables([])
+      setTable('')
+      setResult({ columns: [], rows: [] })
       setWarning('')
-      toast.error(err instanceof Error ? err.message : '拉取快照失败')
+      if (message.includes('已停止拉取')) {
+        setWarning('已停止拉取')
+        return
+      }
+      toast.error(message)
     } finally {
-      setPulling(false)
+      if (seq === pullSeq.current) setPulling(false)
     }
+  }
+
+  const stopPull = async (): Promise<void> => {
+    pullSeq.current += 1
+    setPulling(false)
+    setWarning('正在停止拉取…')
+    try {
+      await appSqliteAPI.stopPull()
+    } catch {
+      // 后端停不掉时，前端也先恢复可点
+    }
+    setWarning('已停止拉取')
   }
 
   const openDb = async (path: string): Promise<void> => {
@@ -335,14 +370,30 @@ export function AppSqlitePage({ embedded = false }: { embedded?: boolean } = {})
           <RefreshCw className={`h-4 w-4 ${loadingApps ? 'animate-spin' : ''}`} />
           刷新应用
         </Button>
-        <Button data-button-id="sql-pull-snapshot" data-button-label="拉取快照" size="sm" onClick={() => void pullSnapshot()} disabled={!packageName || pulling} className="gap-2">
-          <RefreshCw className={`h-4 w-4 ${pulling ? 'animate-spin' : ''}`} />
-          拉取快照
-        </Button>
-        {pulledAt ? <span className="text-xs text-muted-foreground">快照 {pulledAt} · 只读</span> : null}
+        {pulling ? (
+          <Button data-button-id="sql-stop-pull" data-button-label="停止拉取" variant="destructive" size="sm" onClick={() => void stopPull()} className="gap-2">
+            <X className="h-4 w-4" />
+            停止拉取
+          </Button>
+        ) : (
+          <Button data-button-id="sql-pull-snapshot" data-button-label="拉取快照" size="sm" onClick={() => void pullSnapshot()} disabled={!packageName} className="gap-2">
+            <RefreshCw className="h-4 w-4" />
+            拉取快照
+          </Button>
+        )}
+        {pulling ? <span className="text-sm font-medium text-foreground">正在拉取快照…</span> : null}
+        {pulledAt && !pulling ? <span className="text-xs text-muted-foreground">快照 {pulledAt} · 只读</span> : null}
       </div>
-      {warning ? <p className="mb-2 text-xs text-amber-700 dark:text-amber-300">{warning}</p> : null}
-      {error ? <p className="mb-2 text-xs text-destructive">{error}</p> : null}
+      {warning ? (
+        <div className="mb-2 text-sm font-medium text-amber-700 dark:text-amber-300">
+          {warning}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="mb-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+          {error}
+        </div>
+      ) : null}
       <CollapsibleSplitPane
         className="flex-1"
         defaultLeftPercent={24}
@@ -361,7 +412,7 @@ export function AppSqlitePage({ embedded = false }: { embedded?: boolean } = {})
             </div>
             <div className="flex-1 overflow-auto p-2">
               {files.length === 0 ? (
-                <p className="p-3 text-sm text-muted-foreground">选择 Debug 应用后点「拉取快照」</p>
+                <p className="p-3 text-sm font-medium text-foreground">{warning || '选择 Debug 应用后点「拉取快照」'}</p>
               ) : files.map((file) => (
                 <button
                   key={file.path}

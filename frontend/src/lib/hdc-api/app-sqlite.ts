@@ -77,5 +77,8 @@ export const appSqliteAPI = {
   clearSnapshot: async (dir: string): Promise<void> => {
     if (!dir) return
     await App.ClearAppSqlSnapshot(dir)
+  },
+  stopPull: async (): Promise<void> => {
+    await App.StopAppSqlPull()
   }
 }
