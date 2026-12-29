@@ -2560,6 +2560,13 @@ export function StopAppByPlatform(connectKey, packageName, platform) {
 }
 
 /**
+ * @returns {$CancellablePromise<void>}
+ */
+export function StopAppSqlPull() {
+    return $Call.ByID(3916602942);
+}
+
+/**
  * StopArkHookCapture 停止 ArkHook 抓包
  * @param {string} deviceId
  * @param {number} pid
