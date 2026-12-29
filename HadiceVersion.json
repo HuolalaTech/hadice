@@ -1,6 +1,6 @@
 {
-  "version": "2.4.6",
-  "releaseDate": "2026-12-26",
+  "version": "2.4.7",
+  "releaseDate": "2026-12-29",
   "downloadUrl": "https://huolalatech.github.io/hadice/download.html",
-  "releaseNotes": "1. 鸿蒙抓包-Arkhook mock增强\n"
+  "releaseNotes": "1. 安卓设备连接后默认自动双向同步剪贴板\n2. 投屏支持电脑键盘输入和剪贴板发送/取回\n3. 数据提取：缓存与应用数据库同一面板\n4. 底栏可查看更新日志\n"
 }

@@ -14,6 +14,7 @@ export {
     HandyImageFile,
     HttpExtra,
     InstallAttemptResult,
+    MirrorClipboardResult,
     NetworkRequest,
     PortForwardItem,
     PortForwardStatus,

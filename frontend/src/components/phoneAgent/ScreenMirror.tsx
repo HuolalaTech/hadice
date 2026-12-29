@@ -1,4 +1,4 @@
-import React, { RefObject } from 'react'
+import React, { RefObject, useRef } from 'react'
 import { MonitorSmartphone } from 'lucide-react'
 
 interface ScreenMirrorProps {
@@ -18,6 +18,13 @@ interface ScreenMirrorProps {
   onTouchStart?: (event: React.TouchEvent<HTMLImageElement | HTMLCanvasElement>) => void
   onTouchMove?: (event: React.TouchEvent<HTMLImageElement | HTMLCanvasElement>) => void
   onTouchEnd?: (event: React.TouchEvent<HTMLImageElement | HTMLCanvasElement>) => void
+  keyboardActive?: boolean
+  inputStatus?: string
+  onSendClipboard?: () => void
+  onPullClipboard?: () => void
+  onMirrorKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onMirrorCompositionStart?: () => void
+  onMirrorCompositionEnd?: (event: React.CompositionEvent<HTMLDivElement>) => void
 }
 
 const containerStyle: React.CSSProperties = {
@@ -61,17 +68,33 @@ export function ScreenMirror({
   onMouseLeave,
   onTouchStart,
   onTouchMove,
-  onTouchEnd
+  onTouchEnd,
+  keyboardActive,
+  inputStatus,
+  onSendClipboard,
+  onPullClipboard,
+  onMirrorKeyDown,
+  onMirrorCompositionStart,
+  onMirrorCompositionEnd
 }: ScreenMirrorProps): React.JSX.Element {
   const showCanvas = isStreaming && (isAndroid || isH264)
   const showImage = isStreaming && !isAndroid && !isH264
+  const frameRef = useRef<HTMLDivElement | null>(null)
 
   return (
     <div className="h-full flex flex-col bg-muted/30">
       {/* 投屏显示区域 */}
       <div className="flex-1 flex items-center justify-center overflow-hidden p-3">
         {/* canvas 与 img 始终常驻 DOM，保证投屏启动前 canvasRef/imgRef 已就绪，同时支持 HarmonyOS H.264 与 JPEG 回退 */}
-        <div className="relative h-full w-full flex items-center justify-center">
+        <div
+          ref={frameRef}
+          tabIndex={isStreaming ? 0 : -1}
+          className={`relative h-full w-full flex items-center justify-center outline-none ${keyboardActive ? 'ring-2 ring-primary/60 rounded-lg' : ''}`}
+          onKeyDown={onMirrorKeyDown}
+          onCompositionStart={onMirrorCompositionStart}
+          onCompositionEnd={onMirrorCompositionEnd}
+          onMouseDownCapture={() => frameRef.current?.focus()}
+        >
           <canvas
             ref={canvasRef}
             onMouseDown={onMouseDown as React.MouseEventHandler<HTMLCanvasElement>}
@@ -114,6 +137,14 @@ export function ScreenMirror({
           )}
         </div>
       </div>
+
+      {isStreaming ? (
+        <div className="px-3 pb-2 flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="truncate">{inputStatus || '点击画面接入键盘'}</span>
+          {onSendClipboard ? <button type="button" data-button-id="ai-send-clipboard" data-button-label="发送到手机" className="underline" onClick={onSendClipboard}>发送到手机</button> : null}
+          {onPullClipboard ? <button type="button" data-button-id="ai-pull-clipboard" data-button-label="从手机取回" className={isAndroid ? 'underline' : 'cursor-not-allowed underline opacity-50'} disabled={!isAndroid} onClick={onPullClipboard}>从手机取回</button> : null}
+        </div>
+      ) : null}
 
       {/* 错误提示 */}
       {streamError && (

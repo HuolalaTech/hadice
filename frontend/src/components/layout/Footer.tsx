@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { HelpDialog } from '@/components/dialogs/HelpDialog'
+import { ChangelogDialog } from '@/components/dialogs/ChangelogDialog'
 import { useDeviceStore } from '@/store/deviceStore'
 import {
   ACCENT_LABELS,
@@ -23,15 +24,24 @@ import {
   parseAppMode
 } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
+import { CLIPBOARD_AUTO_EVENT, loadClipboardAuto, saveClipboardAuto } from '@/lib/clipboard-sync'
 import * as App from '../../../bindings/Hadice/backend/appservice'
+
+interface FooterProps {
+  hasUpdate?: boolean
+  latestVersion?: string
+  onOpenUpdate?: () => void
+}
 
 /**
  * 底部状态栏组件
  * 显示连接状态、设备信息、应用版本、日志和帮助入口
  */
-export function Footer(): React.JSX.Element {
+export function Footer({ hasUpdate = false, latestVersion = '', onOpenUpdate }: FooterProps): React.JSX.Element {
   const [helpOpen, setHelpOpen] = useState(false)
+  const [changelogOpen, setChangelogOpen] = useState(false)
   const [appVersion, setAppVersion] = useState('')
+  const [clipboardAuto, setClipboardAuto] = useState(loadClipboardAuto)
   const { selectedDevice, devices } = useDeviceStore()
   const mode = useThemeStore((s) => s.mode)
   const accent = useThemeStore((s) => s.accent)
@@ -42,6 +52,12 @@ export function Footer(): React.JSX.Element {
     App.GetAppVersion()
       .then(setAppVersion)
       .catch(() => setAppVersion(''))
+  }, [])
+
+  useEffect(() => {
+    const sync = (): void => setClipboardAuto(loadClipboardAuto())
+    window.addEventListener(CLIPBOARD_AUTO_EVENT, sync)
+    return () => window.removeEventListener(CLIPBOARD_AUTO_EVENT, sync)
   }, [])
 
   // 计算连接状态
@@ -86,14 +102,57 @@ export function Footer(): React.JSX.Element {
             )}
           </span>
 
-          {appVersion ? (
+          {selectedDevice ? (
             <>
               <Separator orientation="vertical" className="h-3" />
-              <span className="font-mono" title={`Hadice v${appVersion}`}>
-                v{appVersion}
-              </span>
+              <label
+                className={`inline-flex items-center gap-1 ${selectedDevice.platform === 'android' ? '' : 'pointer-events-none cursor-not-allowed opacity-50'}`}
+                title={selectedDevice.platform === 'android' ? '安卓设备连接后自动双向同步剪贴板' : '当前设备不支持剪贴板同步'}
+              >
+                <input
+                  type="checkbox"
+                  checked={clipboardAuto}
+                  disabled={selectedDevice.platform !== 'android'}
+                  onChange={(e) => {
+                    if (selectedDevice.platform !== 'android') return
+                    const on = e.target.checked
+                    setClipboardAuto(on)
+                    saveClipboardAuto(on)
+                  }}
+                />
+                剪贴板同步
+              </label>
             </>
           ) : null}
+
+          <Separator orientation="vertical" className="h-3" />
+          <span className="inline-flex items-center gap-1.5">
+            <button
+              data-button-id="open-changelog"
+              data-button-label="更新日志"
+              type="button"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-border bg-background/70 px-1.5 py-0.5 text-foreground hover:border-primary/50 hover:bg-muted/70"
+              title={hasUpdate ? `发现新版本 v${latestVersion}，点击查看更新日志` : '查看更新日志'}
+              onClick={() => setChangelogOpen(true)}
+            >
+              {appVersion ? <span className="font-mono underline decoration-dotted underline-offset-2">v{appVersion}</span> : null}
+              <span className="underline decoration-dotted underline-offset-2">更新日志</span>
+            </button>
+            {hasUpdate ? (
+              <button
+                data-button-id="open-update"
+                data-button-label="发现新版本"
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold leading-none text-destructive-foreground hover:bg-destructive/90"
+                title={latestVersion ? `发现新版本 v${latestVersion}` : '发现新版本'}
+                aria-label={latestVersion ? `发现新版本 v${latestVersion}` : '发现新版本'}
+                onClick={() => onOpenUpdate?.()}
+              >
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive-foreground" />
+                新版本
+              </button>
+            ) : null}
+          </span>
         </div>
 
         {/* 右侧操作按钮 */}
@@ -188,7 +247,7 @@ export function Footer(): React.JSX.Element {
         </div>
       </footer>
 
-      {/* 帮助弹窗 */}
+      <ChangelogDialog open={changelogOpen} onOpenChange={setChangelogOpen} currentVersion={appVersion} />
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     </>
   )

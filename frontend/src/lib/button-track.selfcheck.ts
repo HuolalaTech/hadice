@@ -28,7 +28,7 @@ assert.equal(standaloneMenu.is_standalone, true)
 
 const mainMenu = resolveTrackMenu(null, '', 'cache-extract')
 assert.equal(mainMenu.menu_id, 'cache-extract')
-assert.equal(mainMenu.menu_label, '缓存提取')
+assert.equal(mainMenu.menu_label, '数据提取')
 assert.equal(mainMenu.is_standalone, false)
 
 const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')

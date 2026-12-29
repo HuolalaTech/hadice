@@ -6,7 +6,9 @@ import {
   Volume1,
   Power,
   RotateCcw,
-  PanelLeftClose
+  PanelLeftClose,
+  ClipboardCopy,
+  ClipboardPaste
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -15,6 +17,9 @@ interface ControlButtonsProps {
   onAction: (action: string) => void
   onRotate: () => void
   onCollapsePanel?: () => void
+  onSendClipboard?: () => void
+  onPullClipboard?: () => void
+  clipboardPullEnabled?: boolean
 }
 
 /**
@@ -25,7 +30,10 @@ export function ControlButtons({
   isStreaming,
   onAction,
   onRotate,
-  onCollapsePanel
+  onCollapsePanel,
+  onSendClipboard,
+  onPullClipboard,
+  clipboardPullEnabled = true
 }: ControlButtonsProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1 flex-shrink-0">
@@ -107,6 +115,30 @@ export function ControlButtons({
       >
         <RotateCcw className="h-5 w-5" />
       </Button>
+      {onSendClipboard ? (
+        <Button data-button-id="send-clipboard" data-button-label="发送到手机"
+          variant="outline"
+          size="icon"
+          onClick={onSendClipboard}
+          disabled={!isStreaming}
+          className="h-12 w-12"
+          title="发送到手机"
+        >
+          <ClipboardPaste className="h-5 w-5" />
+        </Button>
+      ) : null}
+      {onPullClipboard ? (
+        <Button data-button-id="pull-clipboard" data-button-label="从手机取回"
+          variant="outline"
+          size="icon"
+          onClick={onPullClipboard}
+          disabled={!isStreaming || !clipboardPullEnabled}
+          className="h-12 w-12"
+          title="从手机取回"
+        >
+          <ClipboardCopy className="h-5 w-5" />
+        </Button>
+      ) : null}
     </div>
   )
 }

@@ -2,8 +2,12 @@ package scrcpy
 
 import (
 	"encoding/binary"
+	"fmt"
+	"io"
 	"net"
 	"sync"
+	"time"
+	"unicode/utf8"
 )
 
 type ControlChannel struct {
@@ -145,6 +149,105 @@ func (c *ControlChannel) SendScrollEvent(x, y int, hscroll, vscroll float32) err
 
 	_, err := c.conn.Write(buf)
 	return err
+}
+
+const (
+	injectTextMax   = 300
+	clipboardTextMax = 64 * 1024
+	deviceMsgClipboard = 0
+)
+
+func (c *ControlChannel) SendInjectText(text string) error {
+	if text == "" {
+		return nil
+	}
+	for len(text) > 0 {
+		chunk := text
+		if len(chunk) > injectTextMax {
+			chunk = clipUTF8(text, injectTextMax)
+		}
+		if err := c.writeStringMessage(ControlTypeInjectText, chunk); err != nil {
+			return err
+		}
+		text = text[len(chunk):]
+	}
+	return nil
+}
+
+func (c *ControlChannel) SendSetClipboard(text string, paste bool) error {
+	raw := []byte(text)
+	if len(raw) > clipboardTextMax {
+		raw = []byte(clipUTF8(text, clipboardTextMax))
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		return fmt.Errorf("控制通道未连接")
+	}
+	buf := make([]byte, 14+len(raw))
+	buf[0] = ControlTypeSetClipboard
+	binary.BigEndian.PutUint64(buf[1:9], 0)
+	if paste {
+		buf[9] = 1
+	}
+	binary.BigEndian.PutUint32(buf[10:14], uint32(len(raw)))
+	copy(buf[14:], raw)
+	_, err := c.conn.Write(buf)
+	return err
+}
+
+func (c *ControlChannel) GetClipboard() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		return "", fmt.Errorf("控制通道未连接")
+	}
+	if _, err := c.conn.Write([]byte{ControlTypeGetClipboard, 0}); err != nil {
+		return "", err
+	}
+	_ = c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	defer c.conn.SetReadDeadline(time.Time{})
+	var head [5]byte
+	if _, err := io.ReadFull(c.conn, head[:]); err != nil {
+		return "", err
+	}
+	if head[0] != deviceMsgClipboard {
+		return "", fmt.Errorf("未收到剪贴板内容")
+	}
+	n := binary.BigEndian.Uint32(head[1:])
+	if n > 256*1024 {
+		return "", fmt.Errorf("剪贴板内容过长")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(c.conn, buf); err != nil {
+		return "", err
+	}
+	return string(buf), nil
+}
+
+func (c *ControlChannel) writeStringMessage(msgType byte, text string) error {
+	raw := []byte(text)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		return fmt.Errorf("控制通道未连接")
+	}
+	buf := make([]byte, 5+len(raw))
+	buf[0] = msgType
+	binary.BigEndian.PutUint32(buf[1:5], uint32(len(raw)))
+	copy(buf[5:], raw)
+	_, err := c.conn.Write(buf)
+	return err
+}
+
+func clipUTF8(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
 }
 
 func (c *ControlChannel) SendRotateDevice() error {

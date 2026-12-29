@@ -14,6 +14,7 @@ import { useScreenMirror } from './hooks/useScreenMirror'
 import { useScreenshot } from './hooks/useScreenshot'
 import { useScreenRecord } from './hooks/useScreenRecord'
 import { useTouchEvents } from './hooks/useTouchEvents'
+import { useMirrorInput } from './hooks/useMirrorInput'
 import { useSavePath } from './hooks/useSavePath'
 import { createCoordinateConverter } from './utils/coordinates'
 import { ScreenMirrorView } from './components/ScreenMirrorView'
@@ -141,6 +142,13 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
     handleWheel
   } = useTouchEvents(selectedDevice, isStreaming, convertToDeviceCoordinates)
 
+  const mirrorInput = useMirrorInput(selectedDevice, isStreaming)
+
+  const rememberMirrorPoint = useCallback((event: React.MouseEvent<HTMLImageElement | HTMLCanvasElement>) => {
+    const point = convertToDeviceCoordinates(event.clientX, event.clientY)
+    if (point) mirrorInput.rememberPoint(point.x, point.y)
+  }, [convertToDeviceCoordinates, mirrorInput])
+
   /**
    * 处理查看图片
    */
@@ -257,6 +265,23 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
           </Button>
         </div>
       </div>
+      {isStreaming ? (
+        <div className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
+          <span>{mirrorInput.status}</span>
+          <label className={`flex items-center gap-1 ${isAndroid ? '' : 'pointer-events-none cursor-not-allowed opacity-50'}`}>
+            <input
+              type="checkbox"
+              checked={mirrorInput.autoSync}
+              disabled={!isAndroid}
+              onChange={(e) => {
+                if (!isAndroid) return
+                mirrorInput.setAutoSync(e.target.checked)
+              }}
+            />
+            剪贴板同步
+          </label>
+        </div>
+      ) : null}
 
       {/* 错误提示 */}
       {streamError && (
@@ -286,7 +311,14 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
               imgRef={imgRef}
               canvasRef={canvasRef}
               onImageClick={handleImageClick}
-              onMouseDown={handleMouseDown}
+              onMouseDown={(event) => {
+                rememberMirrorPoint(event)
+                handleMouseDown(event)
+              }}
+              keyboardActive={isStreaming}
+              onMirrorKeyDown={mirrorInput.handleKeyDown}
+              onMirrorCompositionStart={mirrorInput.handleCompositionStart}
+              onMirrorCompositionEnd={mirrorInput.handleCompositionEnd}
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUp}
               onMouseLeave={handleMouseLeave}
@@ -302,6 +334,9 @@ export function ScreenMirrorScreenshotPage(): React.JSX.Element {
                 onAction={handleControlAction}
                 onRotate={() => setRotationQuarterTurns((turns) => (turns + 1) % 4)}
                 onCollapsePanel={controls.collapseLeft}
+                onSendClipboard={() => void mirrorInput.sendClipboard(true)}
+                onPullClipboard={() => void mirrorInput.pullClipboard()}
+                clipboardPullEnabled={isAndroid}
               />
             </div>
           </div>

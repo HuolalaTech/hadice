@@ -44,10 +44,10 @@ export function saveLastSearch(deviceId: string, value: string): void {
   }
 }
 
-export function loadSearchHistory(deviceId: string): string[] {
+export function loadSearchHistory(deviceId: string, historyKey = CACHE_EXTRACT_SEARCH_HISTORY_KEY): string[] {
   if (!deviceId) return []
   try {
-    const raw = localStorage.getItem(deviceSearchKey(CACHE_EXTRACT_SEARCH_HISTORY_KEY, deviceId))
+    const raw = localStorage.getItem(deviceSearchKey(historyKey, deviceId))
     if (!raw) return []
     return normalizeSearchHistory(JSON.parse(raw)).slice(0, CACHE_EXTRACT_SEARCH_HISTORY_MAX)
   } catch {
@@ -55,11 +55,11 @@ export function loadSearchHistory(deviceId: string): string[] {
   }
 }
 
-export function saveSearchHistory(deviceId: string, history: string[]): void {
+export function saveSearchHistory(deviceId: string, history: string[], historyKey = CACHE_EXTRACT_SEARCH_HISTORY_KEY): void {
   if (!deviceId) return
   try {
     localStorage.setItem(
-      deviceSearchKey(CACHE_EXTRACT_SEARCH_HISTORY_KEY, deviceId),
+      deviceSearchKey(historyKey, deviceId),
       JSON.stringify(normalizeSearchHistory(history).slice(0, CACHE_EXTRACT_SEARCH_HISTORY_MAX))
     )
   } catch {

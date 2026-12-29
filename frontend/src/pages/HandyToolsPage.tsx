@@ -30,7 +30,7 @@ function trackHandy(action: string, props?: Record<string, unknown>): void {
   captureEvent('handy tool action', { action, ...props })
 }
 function copyText(text: string): void {
-  if (!text) return
+  if (text == null) return
   const done = (): void => { toast.success('已复制') }
   const fallback = (): void => {
     // ponytail: Wails WebView 下 navigator.clipboard 常无权限/不可用，execCommand 兜底
@@ -244,8 +244,71 @@ function DiffTool(): React.JSX.Element {
 /* ---------------- 简易 Postman（走 Go 后端绕 CORS） ---------------- */
 /** 折叠动画：快→慢 + 轻微过冲阻尼 */
 const foldWrap = (open: boolean): string => cn('grid transition-all duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')
+/** 请求历史与工作区分场切换：高度收放 + 轻位移淡入，错开 delay 避免硬切 */
+function StagePane({ open, delayMs = 0, className, children }: { open: boolean; delayMs?: number; className?: string; children: React.ReactNode }): React.JSX.Element {
+  const delay = { transitionDelay: `${delayMs}ms` }
+  return (
+    <div
+      aria-hidden={!open}
+      className={cn('grid overflow-hidden transition-[grid-template-rows,margin] duration-[360ms] motion-reduce:transition-none [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', open ? 'mb-3 grid-rows-[1fr]' : 'mb-0 grid-rows-[0fr] pointer-events-none', className)}
+      style={delay}
+    >
+      <div
+        className={cn('min-h-0 overflow-hidden transition-[opacity,transform] duration-[360ms] motion-reduce:transition-none [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]', open ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-2 scale-[0.985] opacity-0')}
+        style={delay}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
 interface HttpHistItem { method: string; url: string; headers: string; body: string; status: string; elapsed: number; respBody: string; respHeaders: Record<string, string>; time: string; ok: boolean }
 function parseHttpHist(raw: string): HttpHistItem[] { try { const v: unknown = JSON.parse(raw); return Array.isArray(v) ? (v as HttpHistItem[]) : [] } catch { return [] } }
+interface UrlQueryPair { key: string; value: string }
+interface ParsedUrlQuery { base: string; hash: string; pairs: UrlQueryPair[]; error: string }
+/** 解析完整 URL / 相对路径 / 纯 query；URLSearchParams 负责 %XX 解码，空值保留 */
+function parseUrlQuery(raw: string): ParsedUrlQuery {
+  const s = raw.trim()
+  if (!s) return { base: '', hash: '', pairs: [], error: '' }
+  const fromSearch = (search: string, base: string, hash: string): ParsedUrlQuery => ({
+    base, hash, error: '',
+    pairs: Array.from(new URLSearchParams(search.startsWith('?') ? search.slice(1) : search), ([key, value]) => ({ key, value }))
+  })
+  const qOnly = s.startsWith('?') || (!s.includes('://') && !s.includes('/') && s.includes('='))
+  if (qOnly) {
+    const hashIdx = s.indexOf('#')
+    const hash = hashIdx >= 0 ? s.slice(hashIdx) : ''
+    const qs = (hashIdx >= 0 ? s.slice(0, hashIdx) : s).replace(/^\?/, '')
+    return fromSearch(qs, '', hash)
+  }
+  const tryUrl = (u: string): URL | null => { try { return new URL(u) } catch { return null } }
+  const candidates = [s]
+  if (s.startsWith('/')) candidates.push('https://local.invalid' + s)
+  else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) candidates.push('https://' + s)
+  for (const c of candidates) {
+    const u = tryUrl(c)
+    if (!u) continue
+    const cut = s.split('#')[0]
+    const base = cut.includes('?') ? cut.slice(0, cut.indexOf('?')) : cut
+    return fromSearch(u.search, base, u.hash)
+  }
+  const q = s.indexOf('?')
+  if (q >= 0) {
+    const rest = s.slice(q + 1)
+    const h = rest.indexOf('#')
+    return fromSearch(h >= 0 ? rest.slice(0, h) : rest, s.slice(0, q), h >= 0 ? rest.slice(h) : '')
+  }
+  return { base: s, hash: '', pairs: [], error: '无法解析该链接' }
+}
+function queryPairsToJson(pairs: UrlQueryPair[]): string {
+  const obj: Record<string, string | string[]> = {}
+  for (const { key, value } of pairs) {
+    const cur = obj[key]
+    if (cur === undefined) obj[key] = value
+    else obj[key] = Array.isArray(cur) ? [...cur, value] : [cur, value]
+  }
+  return JSON.stringify(obj, null, 2)
+}
 function PostmanTool(): React.JSX.Element {
   const [method, setMethod] = useStored('hadice-handy-http-method', 'GET')
   const [url, setUrl] = useStored('hadice-handy-http-url', 'https://httpbin.org/get')
@@ -262,11 +325,16 @@ function PostmanTool(): React.JSX.Element {
   const [bodySignal, setBodySignal] = useState({ seq: 0, open: true })
   const [histRaw, setHistRaw] = useStored('hadice-handy-http-history', '[]')
   const [histOpen, setHistOpen] = useState(false)
+  const [paramsOpen, setParamsOpen] = useState(false)
+  const parsedQuery = useMemo(() => parseUrlQuery(url), [url])
+  const queryJson = useMemo(() => queryPairsToJson(parsedQuery.pairs), [parsedQuery])
   const httpHistory = parseHttpHist(histRaw)
   const pushHist = (item: HttpHistItem): void => setHistRaw(JSON.stringify([item, ...httpHistory].slice(0, 20)))
   const bodyJson = useMemo(() => { if (!resp) return undefined; try { return JSON.parse(resp.body) as unknown } catch { return undefined } }, [resp])
   const copyResp = resp ? JSON.stringify(resp.headers, null, 2) + '\n\n' + (bodyJson !== undefined ? JSON.stringify(bodyJson, null, 2) : resp.body) : error
+  const workOpen = !histOpen
   const send = async (): Promise<void> => {
+    setHistOpen(false)
     setLoading(true); setError('')
     trackHandy('postman_send', { method })
     try {
@@ -277,18 +345,55 @@ function PostmanTool(): React.JSX.Element {
     } catch (e) { const msg = e instanceof Error ? e.message : String(e); setResp(null); setError(msg); pushHist({ method, url, headers, body, status: '失败', elapsed: 0, respBody: msg, respHeaders: {}, time: new Date().toLocaleString(), ok: false }); setRespOpen(true) } finally { setLoading(false) }
   }
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
+    <div className="flex flex-col">
+      <div className="mb-3 flex flex-wrap gap-2">
         <Select value={method} onValueChange={setMethod}>
           <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
           <SelectContent>{['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
         </Select>
         <XInput className="flex-1 font-mono text-xs" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." />
         <Button data-button-id="send" data-button-label="发送" size="sm" disabled={loading} onClick={() => void send()}><Play className="mr-1 h-3 w-3" />{loading ? '发送中' : '发送'}</Button>
+        <Button data-button-id="parse-query" data-button-label="解析参数" size="sm" variant={paramsOpen && workOpen ? 'secondary' : 'outline'} className="gap-1" aria-expanded={paramsOpen && workOpen} onClick={() => {
+          if (!url.trim()) { toast.error('请先填写链接'); return }
+          trackHandy('postman_parse_query')
+          if (histOpen) { setHistOpen(false); setParamsOpen(true); return }
+          setParamsOpen(!paramsOpen)
+        }}>解析参数{parsedQuery.pairs.length > 0 && <Badge variant="secondary">{parsedQuery.pairs.length}</Badge>}</Button>
         <CopyBtn text={copyResp} />
         <Button data-button-id="request-history" data-button-label="请求历史" size="sm" variant={histOpen ? 'secondary' : 'outline'} className="gap-1" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}><History className="h-3.5 w-3.5" />请求历史{httpHistory.length > 0 && <Badge variant="secondary">{httpHistory.length}</Badge>}</Button>
       </div>
-      <div className={foldWrap(histOpen)}><div className="min-h-0 overflow-hidden">
+      <StagePane open={paramsOpen && workOpen} delayMs={histOpen ? 0 : 90}>
+        <div className="overflow-hidden rounded-lg border border-border">
+          <div className="flex items-center justify-between bg-muted/40 px-3 py-2">
+            <span className="text-xs font-medium">链接参数{parsedQuery.pairs.length > 0 ? `（${parsedQuery.pairs.length}）` : ''}</span>
+            <div className="flex gap-1">
+              <Button data-button-id="copy-query-json" data-button-label="复制 JSON" size="sm" variant="ghost" className="h-7 gap-1 text-xs" disabled={!parsedQuery.pairs.length} onClick={() => copyText(queryJson)}><Copy className="h-3 w-3" />复制 JSON</Button>
+              <Button data-button-id="close" data-button-label="关闭" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setParamsOpen(false)}><X className="h-3 w-3" />关闭</Button>
+            </div>
+          </div>
+          <div className="space-y-2 p-2">
+            {parsedQuery.error && <div className="text-xs text-red-500">{parsedQuery.error}</div>}
+            {parsedQuery.base && <div className="flex items-center gap-2"><span className="shrink-0 text-xs font-medium text-muted-foreground">路径</span><code className="min-w-0 flex-1 truncate font-mono text-xs" title={parsedQuery.base}>{parsedQuery.base}</code><CopyBtn text={parsedQuery.base} /></div>}
+            {parsedQuery.hash && <div className="flex items-center gap-2"><span className="shrink-0 text-xs font-medium text-muted-foreground">Hash</span><code className="min-w-0 flex-1 truncate font-mono text-xs" title={parsedQuery.hash}>{parsedQuery.hash}</code><CopyBtn text={parsedQuery.hash} /></div>}
+            {!parsedQuery.error && !parsedQuery.pairs.length && <div className="p-2 text-center text-xs text-muted-foreground">该链接没有查询参数</div>}
+            {parsedQuery.pairs.length > 0 && (
+              <div className="max-h-72 overflow-auto rounded border border-border">
+                <div className="grid grid-cols-[minmax(8rem,28%)_1fr_auto] gap-2 border-b border-border bg-muted/30 px-2 py-1 text-xs font-medium text-muted-foreground">
+                  <span>参数名</span><span>参数值</span><span className="w-6" />
+                </div>
+                {parsedQuery.pairs.map((p, i) => (
+                  <div key={`${p.key}-${i}`} className="grid grid-cols-[minmax(8rem,28%)_1fr_auto] items-start gap-2 border-t border-border px-2 py-1 first:border-t-0">
+                    <code className="break-all font-mono text-xs text-primary">{p.key}</code>
+                    <code className="break-all font-mono text-xs">{p.value === '' ? <span className="text-muted-foreground">（空）</span> : p.value}</code>
+                    <CopyBtn text={p.value} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </StagePane>
+      <StagePane open={histOpen} delayMs={histOpen ? 70 : 0}>
         <div className="overflow-hidden rounded-lg border border-border">
           <div className="flex items-center justify-between bg-muted/40 px-3 py-2">
             <span className="text-xs font-medium">请求历史</span>
@@ -297,7 +402,7 @@ function PostmanTool(): React.JSX.Element {
               <Button data-button-id="close" data-button-label="关闭" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setHistOpen(false)}><X className="h-3 w-3" />关闭</Button>
             </div>
           </div>
-          <div className="max-h-64 overflow-auto">
+          <div className="max-h-[min(62vh,560px)] overflow-auto">
             {!httpHistory.length && <div className="p-4 text-center text-xs text-muted-foreground">暂无请求记录</div>}
             {httpHistory.map((h, i) => (
               <div key={i} className="flex items-center gap-2 border-t border-border px-3 py-2 first:border-t-0">
@@ -305,13 +410,16 @@ function PostmanTool(): React.JSX.Element {
                 <span className="w-14 shrink-0 font-mono text-xs font-medium">{h.method}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs" title={h.url}>{h.url}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{h.time} · {h.elapsed}ms</span>
-                <Button data-button-id="restore" data-button-label="恢复" size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setMethod(h.method); setUrl(h.url); setHeaders(h.headers); setBody(h.body); setError(h.ok ? '' : h.respBody); setResp(h.ok ? { statusText: h.status, elapsed: h.elapsed, headers: h.respHeaders, body: h.respBody } : null); setRespOpen(true) }}>恢复</Button>
+                <Button data-button-id="copy-history-url" data-button-label="复制链接" size="icon" variant="outline" className="h-7 w-7 shrink-0" title="复制链接" onClick={() => copyText(h.url)}><Copy className="h-3.5 w-3.5" /></Button>
+                <Button data-button-id="restore" data-button-label="恢复" size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setMethod(h.method); setUrl(h.url); setHeaders(h.headers); setBody(h.body); setError(h.ok ? '' : h.respBody); setResp(h.ok ? { statusText: h.status, elapsed: h.elapsed, headers: h.respHeaders, body: h.respBody } : null); setRespOpen(true); setHistOpen(false) }}>恢复</Button>
                 <Button data-button-id="delete" data-button-label="删除" size="icon" variant="ghost" className="h-7 w-7 shrink-0" title="删除" onClick={() => setHistRaw(JSON.stringify(httpHistory.filter((_, x) => x !== i)))}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
               </div>
             ))}
           </div>
         </div>
-      </div></div>
+      </StagePane>
+      <StagePane open={workOpen} delayMs={histOpen ? 0 : 90}>
+        <div className="space-y-3">
       <div className="overflow-hidden rounded-lg border border-border">
         <button data-button-id="use-request" data-button-label="请求（Headers + Body）" type="button" className="flex w-full items-center gap-2 bg-muted/40 px-3 py-2 text-left text-xs font-medium hover:bg-muted/60" aria-expanded={reqOpen} onClick={() => setReqOpen(!reqOpen)}>
           {reqOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}请求（Headers + Body）
@@ -363,6 +471,8 @@ function PostmanTool(): React.JSX.Element {
           </div></div></div>
         </div>
       )}
+        </div>
+      </StagePane>
     </div>
   )
 }

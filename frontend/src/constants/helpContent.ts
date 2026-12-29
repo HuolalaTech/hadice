@@ -66,7 +66,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
   'handy-tools': {
     description: '与设备无关的离线小工具集合：JSON、Diff、简易 Postman、正则、编码/哈希、颜色、二维码、Crontab、随机密码、UUID/ID 生成、时间戳。二维码解码支持手动选择、Ctrl+V 粘贴、拖拽图片。各工具最后输入存 localStorage。',
     sections: [
-      { title: '基本用法', content: ['1. 左侧选工具，右侧直接操作', '2. 简易 Postman 经 Go 后端转发绕过 WebView CORS，仅 http/https、30s 超时、响应截断 2MB', '3. 二维码解码为本地图片解析，不上传'], isList: true },
+      { title: '基本用法', content: ['1. 左侧选工具，右侧直接操作', '2. 简易 Postman 经 Go 后端转发绕过 WebView CORS，仅 http/https、30s 超时、响应截断 2MB', '3. 简易 Postman 点「解析参数」可把链接 Query 拆成键值表，支持复制 JSON 与单项值', '4. 简易 Postman 打开「请求历史」时收起其他面板，关闭后按原状态展开；每条记录可复制链接', '5. 二维码解码为本地图片解析，不上传'], isList: true },
       { title: '限制说明', content: 'Diff 为行级 LCS，超 2000 行停止；Crontab 逐分钟扫描未来 1 年求下 5 次执行。' }
     ],
     faqs: [{ question: '数据会上传吗？', answer: '除简易 Postman 主动发送的请求外，全部本地处理；输入仅存本机 localStorage。' }]
@@ -280,7 +280,7 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
       {
         title: '投屏设置',
         content:
-          '可以在设置中调整投屏画质、帧率等参数。画质越高延迟可能越大，建议根据实际情况调整。左右面板可折叠，中间拖动条可调宽度。'
+          '可以在设置中调整投屏画质、帧率等参数。画质越高延迟可能越大，建议根据实际情况调整。左右面板可折叠，中间拖动条可调宽度。投屏开始后点画面，可用电脑键盘输入；控制条可把电脑剪贴板发到手机，或从手机取回。安卓设备连接后默认自动双向同步剪贴板，底栏可关闭。鸿蒙暂不支持系统剪贴板读写。'
       }
     ],
     faqs: [
@@ -482,13 +482,13 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
 
   'cache-extract': {
     description:
-      '缓存提取：读取 Debug 应用沙箱里的 Preferences / SharedPreferences，按 key:val 展示。走已有 USB 调试通道，无需端口反转。',
+      '数据提取：同一面板用水滴滑块切换「缓存」和「数据库」。缓存读取 Debug 应用沙箱里的 Preferences / SharedPreferences；数据库拉取 SQLite 快照，只读查看表并执行 SELECT / PRAGMA。',
     sections: [
       {
-        title: '使用步骤',
+        title: '缓存',
         content: [
           '1. 连接设备，安装并打开目标 Debug 包（鸿蒙需 Debug 签名；安卓需 debuggable）',
-          '2. 左侧选择应用，点「提取缓存」',
+          '2. 选择应用，点「提取缓存」',
           '3. 表格显示文件、Key、Value，可搜索、复制',
           '4. 每行可编辑 Value 或删除该 Key；勾选多行后可批量删除。确认框默认勾选「完成后启动应用」，写回后会自动拉起该应用',
           '5. 搜索支持多个筛选值：输入后回车确认，可继续添加；命中任一即显示。点标签 × 可单删。搜索词按设备分别记住：下次打开仍在；点搜索框可点选该设备的历史，可单删；右侧 × 一键清空当前搜索',
@@ -498,9 +498,19 @@ export const helpContentMap: Record<MenuItemId, HelpContent> = {
         isList: true
       },
       {
+        title: '数据库',
+        content: [
+          '1. 在应用框里搜索应用名或包名，点选应用后拉取快照。搜索词会按设备记住，历史可单条删除',
+          '2. 左侧选库，上方选表查看数据。数据库列表和数据面板可折叠，中间拖动条可调宽度，双击还原',
+          '3. 悬停单元格可复制该列值，同时写入电脑和手机剪贴板。JSON 值点击可格式化，再点一次收起',
+          '4. 底部可执行只读 SQL，或导出当前结果为 CSV'
+        ],
+        isList: true
+      },
+      {
         title: '限制说明',
         content:
-          '只处理已落盘的 XML KV。鸿蒙 XML 模式需应用 flush 后才是最新快照。正式签名包、MMKV / GSKV 二进制库不展示。set 类型可删除，暂不支持编辑。'
+          '缓存只处理已落盘的 XML KV。鸿蒙 XML 模式需应用 flush 后才是最新快照。正式签名包、MMKV / GSKV 二进制库不展示。set 类型可删除，暂不支持编辑。数据库仅 Debug / debuggable 包，库文件可以没有 .db 后缀，加密库无法打开，单库超过 50MB 会跳过，当前只读。'
       }
     ],
     faqs: [

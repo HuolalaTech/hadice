@@ -310,6 +310,48 @@ export class InstallAttemptResult {
     }
 }
 
+export class MirrorClipboardResult {
+    /**
+     * Creates a new MirrorClipboardResult instance.
+     * @param {Partial<MirrorClipboardResult>} [$$source = {}] - The source object to create the MirrorClipboardResult.
+     */
+    constructor($$source = {}) {
+        if (!("success" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["success"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["text"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["error"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MirrorClipboardResult instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {MirrorClipboardResult}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MirrorClipboardResult(/** @type {Partial<MirrorClipboardResult>} */($$parsedSource));
+    }
+}
+
 /**
  * NetworkRequest 网络请求数据
  */

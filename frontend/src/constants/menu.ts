@@ -37,7 +37,7 @@ export const menuItems = [
   { id: 'system-logs', label: '系统日志', icon: FileText },
   { id: 'network-capture', label: '鸿蒙抓包', icon: Globe },
   { id: 'track-log', label: '数据埋点', icon: Radio },
-  { id: 'cache-extract', label: '缓存提取', icon: Database },
+  { id: 'cache-extract', label: '数据提取', icon: Database },
   { id: 'android-network-capture', label: '安卓抓包', icon: Smartphone },
   { id: 'system-info', label: '系统信息', icon: Info },
   { id: 'hdc-shell', label: '终端命令', icon: Terminal },
