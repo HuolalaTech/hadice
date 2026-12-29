@@ -19,6 +19,9 @@ import * as adb$0 from "./adb/models.js";
 import * as applayout$0 from "./applayout/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as appsql$0 from "./appsql/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as cacheextract$0 from "./cacheextract/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -200,6 +203,14 @@ export function ClearAppDiskCache() {
     return $Call.ByID(3414197473).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType9($result);
     }));
+}
+
+/**
+ * @param {string} dir
+ * @returns {$CancellablePromise<void>}
+ */
+export function ClearAppSqlSnapshot(dir) {
+    return $Call.ByID(2791101340, dir);
 }
 
 /**
@@ -1084,6 +1095,16 @@ export function GetMemoryInfoByPlatform(connectKey, platform) {
 }
 
 /**
+ * @param {string} deviceSn
+ * @returns {$CancellablePromise<$models.MirrorClipboardResult | null>}
+ */
+export function GetMirrorClipboard(deviceSn) {
+    return $Call.ByID(2500868047, deviceSn).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType62($result);
+    }));
+}
+
+/**
  * GetMissionList 获取任务列表
  * @param {string} connectKey
  * @returns {$CancellablePromise<{ [_ in string]?: any }[]>}
@@ -1101,7 +1122,7 @@ export function GetMissionList(connectKey) {
  */
 export function GetNetworkInfo(connectKey) {
     return $Call.ByID(1680508690, connectKey).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType62($result);
+        return $$createType64($result);
     }));
 }
 
@@ -1113,7 +1134,7 @@ export function GetNetworkInfo(connectKey) {
  */
 export function GetNetworkInfoByPlatform(connectKey, platform) {
     return $Call.ByID(3234409044, connectKey, platform).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType64($result);
+        return $$createType66($result);
     }));
 }
 
@@ -1124,7 +1145,7 @@ export function GetNetworkInfoByPlatform(connectKey, platform) {
  */
 export function GetNetworkTrafficInfo(connectKey) {
     return $Call.ByID(1827983987, connectKey).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType66($result);
+        return $$createType68($result);
     }));
 }
 
@@ -1135,7 +1156,7 @@ export function GetNetworkTrafficInfo(connectKey) {
  */
 export function GetOnlineAppInfo(packageName) {
     return $Call.ByID(81609154, packageName).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType68($result);
+        return $$createType70($result);
     }));
 }
 
@@ -1159,7 +1180,7 @@ export function GetPhoneAgentStatus(sessionID) {
  */
 export function GetProcessCpuUsage(connectKey, pid) {
     return $Call.ByID(3429512544, connectKey, pid).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType70($result);
+        return $$createType72($result);
     }));
 }
 
@@ -1194,7 +1215,7 @@ export function GetProcessDetailByPlatform(connectKey, pid, platform) {
  */
 export function GetProcessIOInfo(connectKey, pid) {
     return $Call.ByID(3916805869, connectKey, pid).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType72($result);
+        return $$createType74($result);
     }));
 }
 
@@ -1205,7 +1226,7 @@ export function GetProcessIOInfo(connectKey, pid) {
  */
 export function GetProcessList(connectKey, sortBy) {
     return $Call.ByID(3730783157, connectKey, sortBy).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType74($result);
+        return $$createType76($result);
     }));
 }
 
@@ -1236,7 +1257,7 @@ export function GetProcessListAsyncByPlatform(connectKey, sortBy, platform) {
  */
 export function GetProcessListByPlatform(connectKey, sortBy, platform) {
     return $Call.ByID(3620183799, connectKey, sortBy, platform).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType74($result);
+        return $$createType76($result);
     }));
 }
 
@@ -1248,7 +1269,7 @@ export function GetProcessListByPlatform(connectKey, sortBy, platform) {
  */
 export function GetProcessMemoryDetail(connectKey, pid) {
     return $Call.ByID(2259922387, connectKey, pid).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType76($result);
+        return $$createType78($result);
     }));
 }
 
@@ -1260,7 +1281,7 @@ export function GetProcessMemoryDetail(connectKey, pid) {
  */
 export function GetRequests(deviceId, limit) {
     return $Call.ByID(197645306, deviceId, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType78($result);
+        return $$createType80($result);
     }));
 }
 
@@ -1318,7 +1339,7 @@ export function GetShellSnapshot(shellId) {
  */
 export function GetShellUIState() {
     return $Call.ByID(1731482517).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType79($result);
+        return $$createType81($result);
     }));
 }
 
@@ -1329,7 +1350,7 @@ export function GetShellUIState() {
  */
 export function GetStorageInfo(connectKey) {
     return $Call.ByID(924530493, connectKey).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType81($result);
+        return $$createType83($result);
     }));
 }
 
@@ -1341,7 +1362,7 @@ export function GetStorageInfo(connectKey) {
  */
 export function GetStorageInfoByPlatform(connectKey, platform) {
     return $Call.ByID(2730517375, connectKey, platform).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType83($result);
+        return $$createType85($result);
     }));
 }
 
@@ -1352,7 +1373,7 @@ export function GetStorageInfoByPlatform(connectKey, platform) {
  */
 export function GetSystemProperties(connectKey) {
     return $Call.ByID(309410276, connectKey).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType84($result);
+        return $$createType86($result);
     }));
 }
 
@@ -1364,7 +1385,7 @@ export function GetSystemProperties(connectKey) {
  */
 export function GetSystemPropertiesByPlatform(connectKey, platform) {
     return $Call.ByID(2364272342, connectKey, platform).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType85($result);
+        return $$createType87($result);
     }));
 }
 
@@ -1375,7 +1396,7 @@ export function GetSystemPropertiesByPlatform(connectKey, platform) {
  */
 export function GetSystemRuntime(connectKey) {
     return $Call.ByID(125130451, connectKey).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType87($result);
+        return $$createType89($result);
     }));
 }
 
@@ -1387,7 +1408,7 @@ export function GetSystemRuntime(connectKey) {
  */
 export function GetSystemRuntimeByPlatform(connectKey, platform) {
     return $Call.ByID(1248488061, connectKey, platform).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType89($result);
+        return $$createType91($result);
     }));
 }
 
@@ -1397,7 +1418,7 @@ export function GetSystemRuntimeByPlatform(connectKey, platform) {
  */
 export function GetTrackLogStatus() {
     return $Call.ByID(631454573).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType91($result);
+        return $$createType93($result);
     }));
 }
 
@@ -1452,7 +1473,7 @@ export function Greet(name) {
  */
 export function HandyReadImageFile(path) {
     return $Call.ByID(3971887335, path).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType93($result);
+        return $$createType95($result);
     }));
 }
 
@@ -1464,7 +1485,7 @@ export function HandyReadImageFile(path) {
  */
 export function HandySelectImageFile() {
     return $Call.ByID(183277619).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType93($result);
+        return $$createType95($result);
     }));
 }
 
@@ -1479,7 +1500,20 @@ export function HandySelectImageFile() {
  */
 export function HandySendHTTPRequest(method, url, headersJSON, reqBody) {
     return $Call.ByID(2557667723, method, url, headersJSON, reqBody).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType95($result);
+        return $$createType97($result);
+    }));
+}
+
+/**
+ * @param {string} deviceSn
+ * @param {string} text
+ * @param {number} x
+ * @param {number} y
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function InjectMirrorText(deviceSn, text, x, y) {
+    return $Call.ByID(3927634957, deviceSn, text, x, y).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
     }));
 }
 
@@ -1506,7 +1540,7 @@ export function InstallApp(connectKey, filePath, replace, sharedBundle) {
  */
 export function InstallAppWithHistory(connectKey, filePath, sourceType, source) {
     return $Call.ByID(1187955690, connectKey, filePath, sourceType, source).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType97($result);
+        return $$createType99($result);
     }));
 }
 
@@ -1596,7 +1630,7 @@ export function KillServer() {
  */
 export function ListAdbDevices(verbose) {
     return $Call.ByID(156566624, verbose).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType99($result);
+        return $$createType101($result);
     }));
 }
 
@@ -1607,7 +1641,7 @@ export function ListAdbDevices(verbose) {
  */
 export function ListAllDevices(verbose) {
     return $Call.ByID(2967398830, verbose).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType99($result);
+        return $$createType101($result);
     }));
 }
 
@@ -1620,7 +1654,28 @@ export function ListAllDevices(verbose) {
  */
 export function ListAndroidWebViews(deviceId, pid, packageName) {
     return $Call.ByID(1958675795, deviceId, pid, packageName).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType101($result);
+        return $$createType103($result);
+    }));
+}
+
+/**
+ * @param {string} deviceId
+ * @param {string} platform
+ * @returns {$CancellablePromise<cacheextract$0.App[]>}
+ */
+export function ListAppSqlApps(deviceId, platform) {
+    return $Call.ByID(993243757, deviceId, platform).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType105($result);
+    }));
+}
+
+/**
+ * @param {string} dbPath
+ * @returns {$CancellablePromise<appsql$0.TableInfo[]>}
+ */
+export function ListAppSqlTables(dbPath) {
+    return $Call.ByID(2815706532, dbPath).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType107($result);
     }));
 }
 
@@ -1632,7 +1687,7 @@ export function ListAndroidWebViews(deviceId, pid, packageName) {
  */
 export function ListCacheExtractApps(deviceId, platform) {
     return $Call.ByID(1120440027, deviceId, platform).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType103($result);
+        return $$createType105($result);
     }));
 }
 
@@ -1657,7 +1712,7 @@ export function ListDeviceDirectory(connectKey, path, platform) {
  */
 export function ListDevices(verbose) {
     return $Call.ByID(700490603, verbose).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType105($result);
+        return $$createType109($result);
     }));
 }
 
@@ -1667,7 +1722,7 @@ export function ListDevices(verbose) {
  */
 export function ListDevicesWithInfo() {
     return $Call.ByID(1754884039).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType105($result);
+        return $$createType109($result);
     }));
 }
 
@@ -1680,7 +1735,7 @@ export function ListDevicesWithInfo() {
  */
 export function ListHarmonyWebViews(deviceId, pid, bundleName) {
     return $Call.ByID(1606387382, deviceId, pid, bundleName).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType107($result);
+        return $$createType111($result);
     }));
 }
 
@@ -1701,7 +1756,7 @@ export function ListLocalDirectory(path) {
  */
 export function ListPortForwards() {
     return $Call.ByID(2913808025).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType109($result);
+        return $$createType113($result);
     }));
 }
 
@@ -1835,7 +1890,7 @@ export function OpenWebPeekWindow(rawURL) {
  */
 export function ParseAppPackageInfo(filePath) {
     return $Call.ByID(389740578, filePath).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType111($result);
+        return $$createType115($result);
     }));
 }
 
@@ -1847,7 +1902,7 @@ export function ParseAppPackageInfo(filePath) {
  */
 export function ParseHapAppInfo(filePath) {
     return $Call.ByID(2383677915, filePath).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType111($result);
+        return $$createType115($result);
     }));
 }
 
@@ -1879,6 +1934,29 @@ export function PressHome(deviceSn) {
 export function PressKey(deviceSn, keyCode) {
     return $Call.ByID(3782947414, deviceSn, keyCode).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType9($result);
+    }));
+}
+
+/**
+ * @param {string} deviceSn
+ * @param {string} name
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function PressMirrorNamedKey(deviceSn, name) {
+    return $Call.ByID(419353936, deviceSn, name).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
+}
+
+/**
+ * @param {string} deviceId
+ * @param {string} platform
+ * @param {string} packageName
+ * @returns {$CancellablePromise<appsql$0.Snapshot | null>}
+ */
+export function PullAppSqlSnapshot(deviceId, platform, packageName) {
+    return $Call.ByID(2330470706, deviceId, platform, packageName).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType117($result);
     }));
 }
 
@@ -1944,6 +2022,29 @@ export function PushMockConfigToClient(deviceId, configJson) {
 }
 
 /**
+ * @param {string} dbPath
+ * @param {string} sqlText
+ * @returns {$CancellablePromise<appsql$0.QueryResult | null>}
+ */
+export function QueryAppSql(dbPath, sqlText) {
+    return $Call.ByID(3804978473, dbPath, sqlText).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType119($result);
+    }));
+}
+
+/**
+ * @param {string} dbPath
+ * @param {string} table
+ * @param {number} limit
+ * @returns {$CancellablePromise<appsql$0.QueryResult | null>}
+ */
+export function QueryAppSqlTable(dbPath, table, limit) {
+    return $Call.ByID(3356803587, dbPath, table, limit).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType119($result);
+    }));
+}
+
+/**
  * QueryScreenRecordFile 不断查询录屏文件位置，直到找到文件
  * @param {string} connectKey
  * @param {string} fileName
@@ -1973,7 +2074,7 @@ export function ReadImageAsBase64(filePath) {
  */
 export function ReinstallAppFromHistory(connectKey, historyID) {
     return $Call.ByID(1541978325, connectKey, historyID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType97($result);
+        return $$createType99($result);
     }));
 }
 
@@ -2085,6 +2186,18 @@ export function SelectHapFile(connectKey) {
  */
 export function SelectScreenshotPath() {
     return $Call.ByID(831565491);
+}
+
+/**
+ * @param {string} deviceSn
+ * @param {string} text
+ * @param {boolean} paste
+ * @returns {$CancellablePromise<{ [_ in string]?: any }>}
+ */
+export function SetMirrorClipboard(deviceSn, text, paste) {
+    return $Call.ByID(823585283, deviceSn, text, paste).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
 }
 
 /**
@@ -2345,7 +2458,7 @@ export function StartShell(shellId) {
  */
 export function StartTrackLogServer(deviceId, port) {
     return $Call.ByID(1173853272, deviceId, port).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType91($result);
+        return $$createType93($result);
     }));
 }
 
@@ -2586,7 +2699,7 @@ export function StopShell(shellId) {
  */
 export function StopTrackLogServer(deviceId) {
     return $Call.ByID(2271356108, deviceId).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType91($result);
+        return $$createType93($result);
     }));
 }
 
@@ -2806,64 +2919,72 @@ const $$createType57 = hdc$0.MemoryInfo.createFrom;
 const $$createType58 = $Create.Nullable($$createType57);
 const $$createType59 = device$0.MemoryInfo.createFrom;
 const $$createType60 = $Create.Nullable($$createType59);
-const $$createType61 = hdc$0.NetworkInfo.createFrom;
-const $$createType62 = $Create.Array($$createType61);
-const $$createType63 = device$0.NetworkInfo.createFrom;
+const $$createType61 = $models.MirrorClipboardResult.createFrom;
+const $$createType62 = $Create.Nullable($$createType61);
+const $$createType63 = hdc$0.NetworkInfo.createFrom;
 const $$createType64 = $Create.Array($$createType63);
-const $$createType65 = hdc$0.NetworkTrafficInfo.createFrom;
+const $$createType65 = device$0.NetworkInfo.createFrom;
 const $$createType66 = $Create.Array($$createType65);
-const $$createType67 = hdc$0.OnlineAppInfo.createFrom;
-const $$createType68 = $Create.Nullable($$createType67);
-const $$createType69 = hdc$0.ProcessCpuEntry.createFrom;
-const $$createType70 = $Create.Array($$createType69);
-const $$createType71 = hdc$0.ProcessIOInfo.createFrom;
-const $$createType72 = $Create.Nullable($$createType71);
-const $$createType73 = $models.ProcessListResult.createFrom;
+const $$createType67 = hdc$0.NetworkTrafficInfo.createFrom;
+const $$createType68 = $Create.Array($$createType67);
+const $$createType69 = hdc$0.OnlineAppInfo.createFrom;
+const $$createType70 = $Create.Nullable($$createType69);
+const $$createType71 = hdc$0.ProcessCpuEntry.createFrom;
+const $$createType72 = $Create.Array($$createType71);
+const $$createType73 = hdc$0.ProcessIOInfo.createFrom;
 const $$createType74 = $Create.Nullable($$createType73);
-const $$createType75 = hdc$0.ProcessMemoryDetail.createFrom;
+const $$createType75 = $models.ProcessListResult.createFrom;
 const $$createType76 = $Create.Nullable($$createType75);
-const $$createType77 = $models.NetworkRequest.createFrom;
-const $$createType78 = $Create.Array($$createType77);
-const $$createType79 = $models.ShellUIState.createFrom;
-const $$createType80 = hdc$0.StorageInfo.createFrom;
-const $$createType81 = $Create.Nullable($$createType80);
-const $$createType82 = device$0.StorageInfo.createFrom;
+const $$createType77 = hdc$0.ProcessMemoryDetail.createFrom;
+const $$createType78 = $Create.Nullable($$createType77);
+const $$createType79 = $models.NetworkRequest.createFrom;
+const $$createType80 = $Create.Array($$createType79);
+const $$createType81 = $models.ShellUIState.createFrom;
+const $$createType82 = hdc$0.StorageInfo.createFrom;
 const $$createType83 = $Create.Nullable($$createType82);
-var $$createType84 = /** @type {(...args: any[]) => any} */(function $$initCreateType84(...args) {
-    if ($$createType84 === $$initCreateType84) {
-        $$createType84 = $$createType8;
+const $$createType84 = device$0.StorageInfo.createFrom;
+const $$createType85 = $Create.Nullable($$createType84);
+var $$createType86 = /** @type {(...args: any[]) => any} */(function $$initCreateType86(...args) {
+    if ($$createType86 === $$initCreateType86) {
+        $$createType86 = $$createType8;
     }
-    return $$createType84(...args);
+    return $$createType86(...args);
 });
-var $$createType85 = /** @type {(...args: any[]) => any} */(function $$initCreateType85(...args) {
-    if ($$createType85 === $$initCreateType85) {
-        $$createType85 = $$createType8;
+var $$createType87 = /** @type {(...args: any[]) => any} */(function $$initCreateType87(...args) {
+    if ($$createType87 === $$initCreateType87) {
+        $$createType87 = $$createType8;
     }
-    return $$createType85(...args);
+    return $$createType87(...args);
 });
-const $$createType86 = hdc$0.SystemRuntime.createFrom;
-const $$createType87 = $Create.Nullable($$createType86);
-const $$createType88 = device$0.SystemRuntime.createFrom;
+const $$createType88 = hdc$0.SystemRuntime.createFrom;
 const $$createType89 = $Create.Nullable($$createType88);
-const $$createType90 = $models.TrackLogStatus.createFrom;
+const $$createType90 = device$0.SystemRuntime.createFrom;
 const $$createType91 = $Create.Nullable($$createType90);
-const $$createType92 = $models.HandyImageFile.createFrom;
+const $$createType92 = $models.TrackLogStatus.createFrom;
 const $$createType93 = $Create.Nullable($$createType92);
-const $$createType94 = $models.HandyHTTPResponse.createFrom;
+const $$createType94 = $models.HandyImageFile.createFrom;
 const $$createType95 = $Create.Nullable($$createType94);
-const $$createType96 = $models.InstallAttemptResult.createFrom;
+const $$createType96 = $models.HandyHTTPResponse.createFrom;
 const $$createType97 = $Create.Nullable($$createType96);
-const $$createType98 = device$0.Device.createFrom;
-const $$createType99 = $Create.Array($$createType98);
-const $$createType100 = adb$0.WebViewPage.createFrom;
+const $$createType98 = $models.InstallAttemptResult.createFrom;
+const $$createType99 = $Create.Nullable($$createType98);
+const $$createType100 = device$0.Device.createFrom;
 const $$createType101 = $Create.Array($$createType100);
-const $$createType102 = cacheextract$0.App.createFrom;
+const $$createType102 = adb$0.WebViewPage.createFrom;
 const $$createType103 = $Create.Array($$createType102);
-const $$createType104 = hdc$0.HdcDevice.createFrom;
+const $$createType104 = cacheextract$0.App.createFrom;
 const $$createType105 = $Create.Array($$createType104);
-const $$createType106 = hdc$0.WebViewPage.createFrom;
+const $$createType106 = appsql$0.TableInfo.createFrom;
 const $$createType107 = $Create.Array($$createType106);
-const $$createType108 = $models.PortForwardItem.createFrom;
+const $$createType108 = hdc$0.HdcDevice.createFrom;
 const $$createType109 = $Create.Array($$createType108);
-const $$createType110 = hdc$0.InstallPackageInfo.createFrom;
-const $$createType111 = $Create.Nullable($$createType110);
+const $$createType110 = hdc$0.WebViewPage.createFrom;
+const $$createType111 = $Create.Array($$createType110);
+const $$createType112 = $models.PortForwardItem.createFrom;
+const $$createType113 = $Create.Array($$createType112);
+const $$createType114 = hdc$0.InstallPackageInfo.createFrom;
+const $$createType115 = $Create.Nullable($$createType114);
+const $$createType116 = appsql$0.Snapshot.createFrom;
+const $$createType117 = $Create.Nullable($$createType116);
+const $$createType118 = appsql$0.QueryResult.createFrom;
+const $$createType119 = $Create.Nullable($$createType118);

@@ -30,6 +30,7 @@ import { ExportNetworkDialog } from '@/components/dialogs/ExportNetworkDialog'
 import { NetworkRequestTable } from '@/components/network/NetworkRequestTable'
 import { WindowToggleButton } from '@/components/layout/WindowToggleButton'
 import { HelpToggleButton } from '@/components/layout/HelpToggleButton'
+import { ThemeSlideTabs } from '@/components/layout/ThemeSlideTabs'
 import { NoDeviceState } from '@/components/layout/NoDeviceState'
 import { NetworkRequestDetail } from '@/components/network/NetworkRequestDetail'
 import { CollapsibleSplitPane } from '@/components/network/CollapsibleSplitPane'
@@ -1104,35 +1105,23 @@ export function NetworkCapturePage(): React.JSX.Element {
             <Globe className="h-5 w-5 text-primary" />
             鸿蒙抓包
           </h1>
-          <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5">
-            <button data-button-id="view-requests" data-button-label="网络请求"
-              type="button"
-              onClick={() => setPanelView('requests')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                panelView === 'requests'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <span>网络请求</span>
-              {requests.length > 0 && (
-                <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                  {requests.length}
-                </span>
-              )}
-            </button>
-            <button data-button-id="view-webview" data-button-label="WebView 网页"
-              type="button"
-              onClick={() => setPanelView('webview')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                panelView === 'webview'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <span>WebView 网页</span>
-            </button>
-          </div>
+          <ThemeSlideTabs
+            value={panelView}
+            onChange={(id) => setPanelView(id as 'requests' | 'webview')}
+            items={[
+              {
+                id: 'requests',
+                label: '网络请求',
+                buttonId: 'view-requests',
+                badge: requests.length > 0 ? (
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                    {requests.length}
+                  </span>
+                ) : undefined
+              },
+              { id: 'webview', label: 'WebView 网页', buttonId: 'view-webview' }
+            ]}
+          />
           <div className="flex items-center gap-1">
             <WindowToggleButton />
             <HelpToggleButton />

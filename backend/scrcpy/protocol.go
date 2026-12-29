@@ -86,6 +86,7 @@ func (o Options) ToServerArgs(scid int64) []string {
 		"tunnel_forward=true",
 		"audio=false",
 		"control=true",
+		"clipboard_autosync=false",
 		"send_device_meta=true",
 		"send_frame_meta=true",
 		"send_stream_meta=true",

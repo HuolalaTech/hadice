@@ -59,5 +59,8 @@ export default defineConfig({
       '@': resolve(__dirname, './src'),
       '@wails': resolve(__dirname, './wailsjs')
     }
+  },
+  server: {
+    fs: { allow: [resolve(__dirname, '..')] }
   }
 })

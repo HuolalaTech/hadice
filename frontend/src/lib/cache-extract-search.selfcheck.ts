@@ -22,5 +22,9 @@ assert.notEqual(
   deviceSearchKey(CACHE_EXTRACT_SEARCH_HISTORY_KEY, 'dev-a'),
   deviceSearchKey(CACHE_EXTRACT_SEARCH_HISTORY_KEY, 'dev-b')
 )
+assert.notEqual(
+  deviceSearchKey(CACHE_EXTRACT_SEARCH_HISTORY_KEY, 'dev-a'),
+  deviceSearchKey('app-sql-app-search-history', 'dev-a')
+)
 
 console.log('cache-extract-search.selfcheck: ok')

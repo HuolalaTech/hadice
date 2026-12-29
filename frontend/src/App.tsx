@@ -25,6 +25,8 @@ import { captureEvent } from '@/lib/posthog'
 import { getMenuLabel } from '@/constants/menu'
 import { isDarkTheme } from '@/lib/theme'
 import { useThemeStore } from '@/store/themeStore'
+import { useClipboardAutoSync } from '@/hooks/useClipboardAutoSync'
+import { pickAndroidClipboardDevice } from '@/lib/clipboard-sync'
 import {
   DeviceOverviewPage,
   SystemInfoPage,
@@ -39,7 +41,7 @@ import {
   SystemLogsPage,
   NetworkCapturePage,
   TrackLogPage,
-  CacheExtractPage,
+  DataExtractPage,
   AndroidNetworkCapturePage,
   HdcShellPage,
   AIAutomationPage,
@@ -125,7 +127,8 @@ function renderPage(
       page = <TrackLogPage />
       break
     case 'cache-extract':
-      page = <CacheExtractPage />
+    case 'app-sqlite':
+      page = <DataExtractPage />
       break
     case 'android-network-capture':
       page = <AndroidNetworkCapturePage />
@@ -188,7 +191,9 @@ function App(): React.JSX.Element {
   const setPreferredConnectKey = useDeviceStore((s) => s.setPreferredConnectKey)
   const applyRemoteDeviceKey = useDeviceStore((s) => s.applyRemoteDeviceKey)
   const selectedDevice = useDeviceStore((s) => s.selectedDevice)
+  const devices = useDeviceStore((s) => s.devices)
   const mode = useThemeStore((s) => s.mode)
+  useClipboardAutoSync(standalone ? null : pickAndroidClipboardDevice(selectedDevice, devices))
   // 终端页 keep-alive：首次进入后常驻，切走不卸载，避免 PTY/历史被清掉
   const [shellKeptAlive, setShellKeptAlive] = useState(false)
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
@@ -437,7 +442,11 @@ function App(): React.JSX.Element {
       </div>
 
       {/* 底部状态栏 */}
-      <Footer />
+      <Footer
+        hasUpdate={!!updateInfo}
+        latestVersion={updateInfo?.latestVersion}
+        onOpenUpdate={() => setUpdateDialogOpen(true)}
+      />
       
       {/* Toast通知 */}
       <Toaster position="top-center" theme={isDarkTheme(mode) ? 'dark' : 'light'} />

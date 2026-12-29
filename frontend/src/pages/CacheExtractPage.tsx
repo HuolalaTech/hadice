@@ -74,7 +74,7 @@ function lastAppStorageKey(deviceId: string): string {
 /**
  * 缓存提取：从 Debug 应用沙箱读取 Preferences / shared_prefs，按 key:val 展示。
  */
-export function CacheExtractPage(): React.JSX.Element {
+export function CacheExtractPage({ embedded = false }: { embedded?: boolean } = {}): React.JSX.Element {
   const { selectedDevice } = useDeviceStore()
   const [apps, setApps] = useState<CacheExtractApp[]>([])
   const [packageName, setPackageName] = useState('')
@@ -371,12 +371,13 @@ export function CacheExtractPage(): React.JSX.Element {
   }
 
   if (!selectedDevice) {
+    if (embedded) return <></>
     return (
       <div className="p-6 h-full flex flex-col">
         <div className="mb-6">
           <h1 className="text-2xl font-bold flex items-center gap-3">
             <Database className="h-6 w-6 text-primary" />
-            缓存提取
+            数据提取
             <WindowToggleButton />
             <HelpToggleButton />
           </h1>
@@ -388,15 +389,7 @@ export function CacheExtractPage(): React.JSX.Element {
     )
   }
 
-  return (
-    <div className="p-6 h-full flex flex-col">
-      <div className="mb-4 flex items-center justify-between flex-shrink-0">
-        <h1 className="text-2xl font-bold flex items-center gap-3">
-          <Database className="h-6 w-6 text-primary" />
-          缓存提取
-          <WindowToggleButton />
-          <HelpToggleButton />
-        </h1>
+  const refreshAppsButton = (
         <Button data-button-id="refresh-apps" data-button-label="刷新应用"
           variant="outline"
           size="sm"
@@ -412,9 +405,24 @@ export function CacheExtractPage(): React.JSX.Element {
           <RefreshCw className={`h-4 w-4 ${loadingApps ? 'animate-spin' : ''}`} />
           刷新应用
         </Button>
-      </div>
+  )
 
-      <div className="mb-4 flex items-center gap-3 flex-shrink-0">
+  return (
+    <div className={embedded ? 'h-full flex flex-col min-h-0' : 'p-6 h-full flex flex-col'}>
+      {embedded ? null : (
+      <div className="mb-4 flex items-center justify-between flex-shrink-0">
+          <h1 className="text-2xl font-bold flex items-center gap-3">
+            <Database className="h-6 w-6 text-primary" />
+            数据提取
+            <WindowToggleButton />
+            <HelpToggleButton />
+          </h1>
+        {refreshAppsButton}
+      </div>
+      )}
+
+      <div className="mb-2 flex items-center gap-3 flex-shrink-0">
+        {embedded ? refreshAppsButton : null}
         <Select
           value={packageName || undefined}
           onValueChange={setPackageName}

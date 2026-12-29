@@ -9,6 +9,7 @@ import { useScreenMirror } from '@/pages/ScreenMirrorScreenshotPage/hooks/useScr
 import { useScreenshot } from '@/pages/ScreenMirrorScreenshotPage/hooks/useScreenshot'
 import { useScreenRecord } from '@/pages/ScreenMirrorScreenshotPage/hooks/useScreenRecord'
 import { useTouchEvents } from '@/pages/ScreenMirrorScreenshotPage/hooks/useTouchEvents'
+import { useMirrorInput } from '@/pages/ScreenMirrorScreenshotPage/hooks/useMirrorInput'
 import { createCoordinateConverter } from '@/pages/ScreenMirrorScreenshotPage/utils/coordinates'
 import { WindowToggleButton } from '@/components/layout/WindowToggleButton'
 import { HelpToggleButton } from '@/components/layout/HelpToggleButton'
@@ -78,6 +79,8 @@ export function AIAutomationPage(): React.JSX.Element {
     handleTouchMove,
     handleTouchEnd
   } = useTouchEvents(selectedDevice, isStreaming, convertToDeviceCoordinates)
+
+  const mirrorInput = useMirrorInput(selectedDevice, isStreaming)
 
   const toggleStreaming = useCallback(() => {
     if (isStreaming) {
@@ -204,7 +207,18 @@ export function AIAutomationPage(): React.JSX.Element {
             isAndroid={isAndroid}
             isH264={isH264}
             onImageClick={handleImageClick}
-            onMouseDown={handleMouseDown}
+            onMouseDown={(event) => {
+              const point = convertToDeviceCoordinates(event.clientX, event.clientY)
+              if (point) mirrorInput.rememberPoint(point.x, point.y)
+              handleMouseDown(event)
+            }}
+            keyboardActive={isStreaming}
+            inputStatus={mirrorInput.status}
+            onSendClipboard={() => void mirrorInput.sendClipboard(true)}
+            onPullClipboard={() => void mirrorInput.pullClipboard()}
+            onMirrorKeyDown={mirrorInput.handleKeyDown}
+            onMirrorCompositionStart={mirrorInput.handleCompositionStart}
+            onMirrorCompositionEnd={mirrorInput.handleCompositionEnd}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
             onMouseLeave={handleMouseLeave}

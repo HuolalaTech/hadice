@@ -77,9 +77,16 @@ func (a *App) startAndroidScreenMirror(deviceSn string, scale float64) (map[stri
 
 	manager := scrcpy.GetManager()
 
-	if manager.IsRunning(deviceSn) {
+	pauseClipDrain()
+	if isAndroidStreaming(deviceSn) && manager.IsRunning(deviceSn) {
 		log.Printf("[ScreenMirror] Android mirror already running for device: %s", deviceSn)
 		return map[string]interface{}{"success": true}, nil
+	}
+	markAndroidStreaming(deviceSn, true)
+
+	// 剪贴板会话只丢帧、不解码；投屏必须重新拉起，否则静止画面没有关键帧
+	if manager.IsRunning(deviceSn) {
+		_ = manager.StopMirror(deviceSn)
 	}
 
 	maxSize := int(1920 * scale)
@@ -116,6 +123,8 @@ func (a *App) startAndroidScreenMirror(deviceSn string, scale float64) (map[stri
 	}
 
 	log.Printf("[ScreenMirror] All attempts failed for %s", deviceSn)
+	markAndroidStreaming(deviceSn, false)
+	resumeClipDrainIfKept(deviceSn)
 	return map[string]interface{}{
 		"success": false,
 		"error":   fmt.Sprintf("启动 scrcpy 失败: %v", lastErr),
@@ -522,7 +531,16 @@ func (a *App) StopScreenMirror(deviceSn string) (map[string]interface{}, error) 
 func (a *App) stopAndroidScreenMirror(deviceSn string) (map[string]interface{}, error) {
 	log.Printf("[ScreenMirror] Stopping Android screen mirror: %s", deviceSn)
 
+	markAndroidStreaming(deviceSn, false)
 	manager := scrcpy.GetManager()
+	clipboardMirrorMu.Lock()
+	keep := clipKeepSn == deviceSn && time.Since(clipLastOp) < clipKeepIdle
+	clipboardMirrorMu.Unlock()
+	if keep && manager.IsRunning(deviceSn) {
+		resumeClipDrainIfKept(deviceSn)
+		log.Printf("[ScreenMirror] Android screen mirror stopped, clipboard session kept: %s", deviceSn)
+		return map[string]interface{}{"success": true}, nil
+	}
 	if err := manager.StopMirror(deviceSn); err != nil {
 		log.Printf("[ScreenMirror] Error stopping Android mirror: %v", err)
 		return map[string]interface{}{

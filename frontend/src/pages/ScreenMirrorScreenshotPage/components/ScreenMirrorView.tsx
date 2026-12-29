@@ -21,6 +21,10 @@ interface ScreenMirrorViewProps {
   onTouchEnd: (event: React.TouchEvent<HTMLImageElement | HTMLCanvasElement>) => void
   onTouchCancel?: (event: React.TouchEvent<HTMLImageElement | HTMLCanvasElement>) => void
   onWheel?: (event: React.WheelEvent<HTMLImageElement | HTMLCanvasElement>) => void
+  keyboardActive?: boolean
+  onMirrorKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onMirrorCompositionStart?: () => void
+  onMirrorCompositionEnd?: (event: React.CompositionEvent<HTMLDivElement>) => void
 }
 
 export function ScreenMirrorView({
@@ -41,7 +45,11 @@ export function ScreenMirrorView({
   onTouchMove,
   onTouchEnd,
   onTouchCancel,
-  onWheel
+  onWheel,
+  keyboardActive,
+  onMirrorKeyDown,
+  onMirrorCompositionStart,
+  onMirrorCompositionEnd
 }: ScreenMirrorViewProps): React.JSX.Element {
   const frameRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{
@@ -197,7 +205,7 @@ export function ScreenMirrorView({
     >
       <div
         ref={frameRef}
-        className="absolute left-0 top-0 flex items-center justify-center select-none border-2 border-dashed border-primary/50 rounded-lg shadow-lg"
+        className={`absolute left-0 top-0 flex items-center justify-center select-none border-2 rounded-lg shadow-lg outline-none ${keyboardActive ? 'border-primary' : 'border-dashed border-primary/50'}`}
         style={{
           width: `${logicalWidth}px`,
           height: `${renderedHeight}px`,
@@ -206,7 +214,14 @@ export function ScreenMirrorView({
           transform: frameTransform,
           transformOrigin: 'top left'
         }}
-        onMouseDownCapture={(event) => event.preventDefault()}
+        tabIndex={isStreaming ? 0 : -1}
+        onKeyDown={onMirrorKeyDown}
+        onCompositionStart={onMirrorCompositionStart}
+        onCompositionEnd={onMirrorCompositionEnd}
+        onMouseDownCapture={(event) => {
+          event.preventDefault()
+          frameRef.current?.focus()
+        }}
         onTouchStartCapture={(event) => event.preventDefault()}
         onDragStart={(event) => event.preventDefault()}
         onContextMenu={(event) => event.preventDefault()}
