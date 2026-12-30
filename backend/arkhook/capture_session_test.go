@@ -4,13 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"Hadice/backend/hdc"
 	"Hadice/backend/hiprofiler"
 )
 
@@ -219,5 +222,284 @@ func TestLiveDeviceCapture(t *testing.T) {
 	}
 	if len(received) == 0 {
 		t.Fatalf("expected at least 1 live HTTP request during 6s capture")
+	}
+}
+
+func resetArkHookTestState(t *testing.T) {
+	t.Helper()
+	origExec := hdcExecFunc
+	origQueryPid := queryPidFunc
+	origListDevices := listHdcDevicesFunc
+
+	sessionsMutex.Lock()
+	captureSessions = make(map[string]*ArkHookCaptureSession)
+	restartWatchers = make(map[string]*ArkHookRestartWatcher)
+	appDebugWaitDevices = make(map[string]string)
+	clearingAppDebugDevices = make(map[string]struct{})
+	appDebugWaitStatePath = ""
+	sessionsMutex.Unlock()
+
+	t.Cleanup(func() {
+		hdcExecFunc = origExec
+		queryPidFunc = origQueryPid
+		listHdcDevicesFunc = origListDevices
+
+		sessionsMutex.Lock()
+		captureSessions = make(map[string]*ArkHookCaptureSession)
+		restartWatchers = make(map[string]*ArkHookRestartWatcher)
+		appDebugWaitDevices = make(map[string]string)
+		clearingAppDebugDevices = make(map[string]struct{})
+		appDebugWaitStatePath = ""
+		sessionsMutex.Unlock()
+	})
+}
+
+func TestAppDebugWaitPersistAndClearOnReconnect(t *testing.T) {
+	resetArkHookTestState(t)
+	tmpDir := t.TempDir()
+	InitStateDir(tmpDir)
+
+	deviceID := "harmony-dev-1"
+	bundle := "com.example.demo"
+
+	var mu sync.Mutex
+	var cmds []string
+	deviceOnline := true
+
+	hdcExecFunc = func(args []string, timeout time.Duration) (*hdc.HdcResult, error) {
+		cmd := strings.Join(args, " ")
+		mu.Lock()
+		cmds = append(cmds, cmd)
+		online := deviceOnline
+		mu.Unlock()
+
+		if !online {
+			return &hdc.HdcResult{
+				Success: true,
+				Output:  "[Fail]ExecuteCommand need connect-key? Please confirm a device by help info",
+			}, nil
+		}
+		return &hdc.HdcResult{Success: true, Output: "successfully"}, nil
+	}
+
+	// 1. 开启启动等待后应写入持久化文件
+	if err := enableAppDebugWait(deviceID, bundle); err != nil {
+		t.Fatalf("enableAppDebugWait failed: %v", err)
+	}
+	stateFile := filepath.Join(tmpDir, appDebugWaitStateFileName)
+	if _, err := os.Stat(stateFile); err != nil {
+		t.Fatalf("expected state file to exist: %v", err)
+	}
+
+	// 2. 手机断开时清理失败，记录必须保留（不能提前删掉）
+	mu.Lock()
+	deviceOnline = false
+	mu.Unlock()
+	if cleared := clearAppDebugWaitForDevice(deviceID, false); cleared {
+		t.Fatalf("expected clearAppDebugWaitForDevice to fail while device offline")
+	}
+	if !isAppDebugWaitTracked(deviceID) {
+		t.Fatalf("expected device to stay tracked after offline clear failure")
+	}
+
+	// 3. 模拟 Hadice 异常重启：清空内存后重新 InitStateDir，再重连设备
+	sessionsMutex.Lock()
+	appDebugWaitDevices = make(map[string]string)
+	sessionsMutex.Unlock()
+
+	InitStateDir(tmpDir)
+	if !isAppDebugWaitTracked(deviceID) {
+		t.Fatalf("expected InitStateDir to reload persisted device")
+	}
+
+	mu.Lock()
+	deviceOnline = true
+	mu.Unlock()
+	SyncConnectedDevices([]string{deviceID})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !isAppDebugWaitTracked(deviceID) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if isAppDebugWaitTracked(deviceID) {
+		t.Fatalf("expected SyncConnectedDevices to clear stale appdebug on reconnect")
+	}
+	if _, err := os.Stat(stateFile); !os.IsNotExist(err) {
+		t.Fatalf("expected state file to be removed after clear, err=%v", err)
+	}
+}
+
+func TestSyncConnectedDevicesKeepsWaitWhileActiveAndStopsOnDisconnect(t *testing.T) {
+	resetArkHookTestState(t)
+	InitStateDir(t.TempDir())
+
+	deviceID := "harmony-dev-2"
+	bundle := "com.example.active"
+
+	var mu sync.Mutex
+	clearCalls := 0
+	deviceOnline := true
+	hdcExecFunc = func(args []string, timeout time.Duration) (*hdc.HdcResult, error) {
+		cmd := strings.Join(args, " ")
+		mu.Lock()
+		online := deviceOnline
+		if strings.Contains(cmd, "aa appdebug -c") {
+			clearCalls++
+		}
+		mu.Unlock()
+		if !online {
+			return &hdc.HdcResult{Success: false, Output: "[Fail]Target not found"}, fmt.Errorf("offline")
+		}
+		return &hdc.HdcResult{Success: true, Output: "successfully"}, nil
+	}
+
+	if err := enableAppDebugWait(deviceID, bundle); err != nil {
+		t.Fatalf("enableAppDebugWait failed: %v", err)
+	}
+
+	// 注册一个运行中的 WaitForLaunch 会话
+	var eventMu sync.Mutex
+	var lastState, lastReason string
+	session := &ArkHookCaptureSession{
+		DeviceID:      deviceID,
+		PID:           4321,
+		BundleName:    bundle,
+		ProcessName:   bundle,
+		WaitForLaunch: true,
+		stopCh:        make(chan struct{}),
+		isRunning:     true,
+		conns:         make(map[net.Conn]struct{}),
+		emitEvent: func(eventName string, data interface{}) {
+			if m, ok := data.(map[string]interface{}); ok {
+				eventMu.Lock()
+				lastState, _ = m["state"].(string)
+				lastReason, _ = m["reason"].(string)
+				eventMu.Unlock()
+			}
+		},
+	}
+	sessionsMutex.Lock()
+	captureSessions[sessionKey(deviceID, 4321)] = session
+	sessionsMutex.Unlock()
+
+	// 设备在线且处于 WaitForLaunch 抓包中时，SyncConnectedDevices 不应清理 aa appdebug
+	SyncConnectedDevices([]string{deviceID})
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	gotCalls := clearCalls
+	mu.Unlock()
+	if gotCalls != 0 {
+		t.Fatalf("expected 0 clear calls while WaitForLaunch session is active, got %d", gotCalls)
+	}
+
+	// 设备断开后，SyncConnectedDevices 应停止会话并保留待清理标记
+	mu.Lock()
+	deviceOnline = false
+	mu.Unlock()
+	SyncConnectedDevices([]string{})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !session.running() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if session.running() {
+		t.Fatalf("expected session to stop when device disconnected")
+	}
+	eventMu.Lock()
+	gotState, gotReason := lastState, lastReason
+	eventMu.Unlock()
+	if gotState != "idle" || gotReason != "deviceDisconnected" {
+		t.Fatalf("expected idle/deviceDisconnected, got %s/%s", gotState, gotReason)
+	}
+	if !isAppDebugWaitTracked(deviceID) {
+		t.Fatalf("expected appDebugWait tracking to remain persisted while device is offline")
+	}
+
+	// 设备重新连接后（此时已无活跃会话），应自动清理 aa appdebug
+	mu.Lock()
+	deviceOnline = true
+	mu.Unlock()
+	SyncConnectedDevices([]string{deviceID})
+
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !isAppDebugWaitTracked(deviceID) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if isAppDebugWaitTracked(deviceID) {
+		t.Fatalf("expected appDebugWait to be cleared after device reconnected")
+	}
+}
+
+func TestStopCaptureAndNonWaitStartForceClearAppDebug(t *testing.T) {
+	resetArkHookTestState(t)
+
+	deviceID := "harmony-dev-3"
+	var mu sync.Mutex
+	clearCalls := 0
+	hdcExecFunc = func(args []string, timeout time.Duration) (*hdc.HdcResult, error) {
+		if strings.Contains(strings.Join(args, " "), "aa appdebug -c") {
+			mu.Lock()
+			clearCalls++
+			mu.Unlock()
+		}
+		return &hdc.HdcResult{Success: true, Output: "cancel app debug successfully."}, nil
+	}
+
+	// 即使内存中没有活跃会话和记录，手动 StopCapture 也应清理残留 aa appdebug
+	if err := StopCapture(deviceID, 9999); err != nil {
+		t.Fatalf("StopCapture failed: %v", err)
+	}
+	// StopAllCaptures 指定设备时也应清理
+	StopAllCaptures(deviceID)
+
+	mu.Lock()
+	got := clearCalls
+	mu.Unlock()
+	if got != 2 {
+		t.Fatalf("expected 2 forced aa appdebug -c calls, got %d", got)
+	}
+}
+
+func TestStopAllCapturesEmptyDeviceIncludesTrackedAppDebugDevices(t *testing.T) {
+	resetArkHookTestState(t)
+	InitStateDir(t.TempDir())
+
+	deviceID := "harmony-dev-4"
+	var mu sync.Mutex
+	clearedDevices := make([]string, 0)
+	hdcExecFunc = func(args []string, timeout time.Duration) (*hdc.HdcResult, error) {
+		cmd := strings.Join(args, " ")
+		if strings.Contains(cmd, "aa appdebug -c") && len(args) >= 2 {
+			mu.Lock()
+			clearedDevices = append(clearedDevices, args[1])
+			mu.Unlock()
+		}
+		return &hdc.HdcResult{Success: true, Output: "successfully"}, nil
+	}
+
+	if err := enableAppDebugWait(deviceID, "com.example.shutdown"); err != nil {
+		t.Fatalf("enableAppDebugWait failed: %v", err)
+	}
+
+	// 应用退出调用 StopAllCaptures("") 时，即使没有活跃会话也应清理已记录的设备
+	StopAllCaptures("")
+
+	mu.Lock()
+	got := append([]string(nil), clearedDevices...)
+	mu.Unlock()
+	if len(got) != 1 || got[0] != deviceID {
+		t.Fatalf("expected StopAllCaptures(\"\") to clear %s, got %v", deviceID, got)
+	}
+	if isAppDebugWaitTracked(deviceID) {
+		t.Fatalf("expected %s to be removed after StopAllCaptures", deviceID)
 	}
 }

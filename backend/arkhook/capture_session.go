@@ -10,9 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"Hadice/backend/hdc"
-	"Hadice/backend/hiprofiler"
 )
 
 const (
@@ -64,12 +61,11 @@ type ArkHookRestartWatcher struct {
 }
 
 var (
-	captureSessions     = make(map[string]*ArkHookCaptureSession) // key: deviceID:pid
-	restartWatchers     = make(map[string]*ArkHookRestartWatcher) // key: deviceID:processName
-	mockConfigs         = make(map[string]json.RawMessage)        // key: deviceID
-	appDebugWaitDevices = make(map[string]string)                 // key: deviceID -> bundleName
-	sessionsMutex       sync.RWMutex
-	startMutex          sync.Mutex
+	captureSessions = make(map[string]*ArkHookCaptureSession) // key: deviceID:pid
+	restartWatchers = make(map[string]*ArkHookRestartWatcher) // key: deviceID:processName
+	mockConfigs     = make(map[string]json.RawMessage)        // key: deviceID
+	sessionsMutex   sync.RWMutex
+	startMutex      sync.Mutex
 )
 
 // PushMockConfig 缓存并推送 Mock 配置到指定设备当前活跃的 ArkHook 会话。
@@ -135,6 +131,9 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 	}
 
 	if config.PID <= 0 {
+		if cleanExisting && !config.WaitForLaunch && config.DeviceID != "" {
+			clearAppDebugWaitForDevice(config.DeviceID, false)
+		}
 		return fmt.Errorf("目标进程未启动")
 	}
 
@@ -157,8 +156,8 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 	// 1. 启动本地 TCP Server（随机空闲端口）接收 Hook 上报的 NDJSON 流
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		if config.WaitForLaunch && cleanExisting {
-			clearAppDebugWaitForDevice(config.DeviceID)
+		if cleanExisting {
+			clearAppDebugWaitForDevice(config.DeviceID, false)
 		}
 		emitCaptureState(config.EmitEvent, config.DeviceID, config.PID, config.BundleName, config.ProcessName, "error", err.Error(), 0)
 		return fmt.Errorf("启动本地 TCP 接收服务失败: %w", err)
@@ -168,8 +167,8 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 	// 2. 建立反向端口转发：设备 127.0.0.1:35202 -> PC 127.0.0.1:<localPort>
 	if err := setupReversePortForward(config.DeviceID, localPort); err != nil {
 		listener.Close()
-		if config.WaitForLaunch && cleanExisting {
-			clearAppDebugWaitForDevice(config.DeviceID)
+		if cleanExisting {
+			clearAppDebugWaitForDevice(config.DeviceID, false)
 		}
 		emitCaptureState(config.EmitEvent, config.DeviceID, config.PID, config.BundleName, config.ProcessName, "error", err.Error(), 0)
 		return fmt.Errorf("建立 hdc rport 失败: %w", err)
@@ -204,8 +203,8 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 		close(session.stopCh)
 		listener.Close()
 		removeReversePortForward(config.DeviceID, localPort)
-		if config.WaitForLaunch && cleanExisting {
-			clearAppDebugWaitForDevice(config.DeviceID)
+		if cleanExisting {
+			clearAppDebugWaitForDevice(config.DeviceID, false)
 		}
 		emitCaptureState(config.EmitEvent, config.DeviceID, config.PID, config.BundleName, config.ProcessName, "error", injectErr.Error(), 0)
 		return fmt.Errorf("注入 ArkHook 字节码失败: %w", injectErr)
@@ -223,10 +222,6 @@ func startCapture(config CaptureConfig, cleanExisting bool, fromWaitForLaunch bo
 	if config.WaitForLaunch && cleanExisting {
 		if err := enableAppDebugWait(config.DeviceID, config.BundleName); err != nil {
 			log.Printf("[ArkHook] 开启启动等待 Hook 失败: device=%s, bundle=%s, err=%v", config.DeviceID, config.BundleName, err)
-		} else {
-			sessionsMutex.Lock()
-			appDebugWaitDevices[config.DeviceID] = config.BundleName
-			sessionsMutex.Unlock()
 		}
 	}
 
@@ -258,6 +253,8 @@ func StopCapture(deviceID string, pid int) error {
 	if !exists {
 		if watcher != nil {
 			watcher.stop()
+		} else {
+			clearAppDebugWaitForDevice(deviceID, true)
 		}
 		return nil
 	}
@@ -284,6 +281,11 @@ func StopAllCaptures(deviceID string) int {
 			deviceIDs[w.DeviceID] = struct{}{}
 		}
 	}
+	for id := range appDebugWaitDevices {
+		if deviceID == "" || id == deviceID {
+			deviceIDs[id] = struct{}{}
+		}
+	}
 	sessionsMutex.RUnlock()
 
 	for _, w := range watchers {
@@ -297,7 +299,7 @@ func StopAllCaptures(deviceID string) int {
 	}
 	for id := range deviceIDs {
 		removeArkHookReverseForwards(id)
-		clearAppDebugWaitForDevice(id)
+		clearAppDebugWaitForDevice(id, deviceID != "")
 	}
 	return len(sessions) + len(watchers)
 }
@@ -537,6 +539,7 @@ func (s *ArkHookCaptureSession) monitorProcess() {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
+	consecutiveErrors := 0
 	for {
 		select {
 		case <-s.stopCh:
@@ -545,10 +548,17 @@ func (s *ArkHookCaptureSession) monitorProcess() {
 			if !s.running() {
 				return
 			}
-			pid, found, err := hiprofiler.QueryPidByProcessName(s.DeviceID, s.ProcessName)
+			pid, found, err := queryPidFunc(s.DeviceID, s.ProcessName)
 			if err != nil {
+				consecutiveErrors++
+				if consecutiveErrors >= 3 && !isDeviceConnected(s.DeviceID) {
+					log.Printf("[ArkHook] 检测到设备已断开（连续查询失败 %d 次）: device=%s, ProcessName=%s", consecutiveErrors, s.DeviceID, s.ProcessName)
+					s.stop("deviceDisconnected")
+					return
+				}
 				continue
 			}
+			consecutiveErrors = 0
 			if !found || pid != s.PID {
 				log.Printf("[ArkHook] 检测到目标进程退出或重启: ProcessName=%s, oldPID=%d, curPID=%d", s.ProcessName, s.PID, pid)
 				s.stop("processExited")
@@ -565,7 +575,7 @@ func (s *ArkHookCaptureSession) stop(reason string) {
 			s.emitState("stopping", reason)
 		}
 
-		// 手动停止或替换时尝试卸载目标进程里的 Hook（进程已退出则跳过）
+		// 手动停止或替换时尝试卸载目标进程里的 Hook（进程已退出或设备已断开则跳过）
 		if reason == "manual" || reason == "replaced" {
 			if err := UninstallHook(s.DeviceID, s.BundleName, s.PID); err != nil {
 				log.Printf("[ArkHook] 卸载 Hook 失败（进程可能已退出）: device=%s, pid=%d, err=%v", s.DeviceID, s.PID, err)
@@ -583,7 +593,9 @@ func (s *ArkHookCaptureSession) stop(reason string) {
 		s.conns = make(map[net.Conn]struct{})
 		s.mu.Unlock()
 
-		removeReversePortForward(s.DeviceID, s.localPort)
+		if reason != "deviceDisconnected" {
+			removeReversePortForward(s.DeviceID, s.localPort)
+		}
 
 		key := sessionKey(s.DeviceID, s.PID)
 		sessionsMutex.Lock()
@@ -596,8 +608,8 @@ func (s *ArkHookCaptureSession) stop(reason string) {
 			s.emitState("waiting", "processExited")
 			startRestartWatcher(s)
 		} else {
-			if s.WaitForLaunch && reason == "manual" {
-				clearAppDebugWaitForDevice(s.DeviceID)
+			if s.WaitForLaunch || isAppDebugWaitTracked(s.DeviceID) || reason == "manual" {
+				clearAppDebugWaitForDevice(s.DeviceID, reason == "manual")
 			}
 			s.emitState("idle", reason)
 		}
@@ -640,6 +652,13 @@ func startRestartWatcherFromConfig(config CaptureConfig) {
 }
 
 func (w *ArkHookRestartWatcher) stop() {
+	w.stopWithReason("manual")
+}
+
+func (w *ArkHookRestartWatcher) stopWithReason(reason string) {
+	if reason == "" {
+		reason = "manual"
+	}
 	w.stopOnce.Do(func() {
 		close(w.stopCh)
 		key := restartWatcherKey(w.DeviceID, w.ProcessName)
@@ -648,10 +667,10 @@ func (w *ArkHookRestartWatcher) stop() {
 			delete(restartWatchers, key)
 		}
 		sessionsMutex.Unlock()
-		if w.WaitForLaunch {
-			clearAppDebugWaitForDevice(w.DeviceID)
+		if w.WaitForLaunch || isAppDebugWaitTracked(w.DeviceID) || reason == "manual" {
+			clearAppDebugWaitForDevice(w.DeviceID, reason == "manual" || reason == "injectError")
 		}
-		emitCaptureState(w.emitEvent, w.DeviceID, 0, w.BundleName, w.ProcessName, "idle", "manual", 0)
+		emitCaptureState(w.emitEvent, w.DeviceID, 0, w.BundleName, w.ProcessName, "idle", reason, 0)
 	})
 }
 
@@ -663,6 +682,8 @@ func (w *ArkHookRestartWatcher) run() {
 	timer := time.NewTimer(pollInterval)
 	defer timer.Stop()
 
+	consecutiveQueryErrors := 0
+	consecutiveInjectErrors := 0
 	for {
 		select {
 		case <-w.stopCh:
@@ -670,12 +691,20 @@ func (w *ArkHookRestartWatcher) run() {
 		case <-timer.C:
 		}
 
-		pid, found, err := hiprofiler.QueryPidByProcessName(w.DeviceID, w.ProcessName)
+		pid, found, err := queryPidFunc(w.DeviceID, w.ProcessName)
 		if err != nil {
+			consecutiveQueryErrors++
+			if consecutiveQueryErrors >= 3 && !isDeviceConnected(w.DeviceID) {
+				log.Printf("[ArkHook] 重启监听检测到设备已断开: device=%s, ProcessName=%s", w.DeviceID, w.ProcessName)
+				w.stopWithReason("deviceDisconnected")
+				return
+			}
 			timer.Reset(1 * time.Second)
 			continue
 		}
+		consecutiveQueryErrors = 0
 		if !found || pid <= 0 {
+			consecutiveInjectErrors = 0
 			timer.Reset(pollInterval)
 			continue
 		}
@@ -700,11 +729,22 @@ func (w *ArkHookRestartWatcher) run() {
 			EmitEvent:     w.emitEvent,
 		}, false, w.WaitForLaunch, w.stopCh)
 		if err != nil {
-			log.Printf("[ArkHook] 新 PID 自动恢复失败: ProcessName=%s, PID=%d, err=%v", w.ProcessName, pid, err)
+			consecutiveInjectErrors++
+			log.Printf("[ArkHook] 新 PID 自动恢复失败 (%d/3): ProcessName=%s, PID=%d, err=%v", consecutiveInjectErrors, w.ProcessName, pid, err)
 			select {
 			case <-w.stopCh:
 				return
 			default:
+			}
+			if !isDeviceConnected(w.DeviceID) {
+				w.stopWithReason("deviceDisconnected")
+				return
+			}
+			if w.WaitForLaunch && consecutiveInjectErrors >= 3 {
+				log.Printf("[ArkHook] 启动等待 Hook 连续注入失败 %d 次，自动取消启动等待以避免应用持续卡在启动页: device=%s, bundle=%s",
+					consecutiveInjectErrors, w.DeviceID, w.BundleName)
+				w.stopWithReason("injectError")
+				return
 			}
 			emitCaptureState(w.emitEvent, w.DeviceID, 0, w.BundleName, w.ProcessName, "waiting", err.Error(), 0)
 			select {
@@ -715,6 +755,7 @@ func (w *ArkHookRestartWatcher) run() {
 			timer.Reset(pollInterval)
 			continue
 		}
+		consecutiveInjectErrors = 0
 
 		select {
 		case <-w.stopCh:
@@ -778,7 +819,7 @@ func emitCaptureState(
 
 func setupReversePortForward(deviceID string, localPort int) error {
 	args := []string{"-t", deviceID, "rport", fmt.Sprintf("tcp:%d", deviceHookPort), fmt.Sprintf("tcp:%d", localPort)}
-	result, err := hdc.ExecuteHdcWithTimeout(args, 10*time.Second)
+	result, err := hdcExecFunc(args, 10*time.Second)
 	if err != nil {
 		return fmt.Errorf("hdc rport 失败: %w", err)
 	}
@@ -793,13 +834,13 @@ func removeReversePortForward(deviceID string, localPort int) {
 		return
 	}
 	args := []string{"-t", deviceID, "fport", "rm", fmt.Sprintf("tcp:%d", deviceHookPort), fmt.Sprintf("tcp:%d", localPort)}
-	if _, err := hdc.ExecuteHdcWithTimeout(args, 5*time.Second); err != nil {
+	if _, err := hdcExecFunc(args, 5*time.Second); err != nil {
 		log.Printf("[ArkHook] 清理 rport 失败: device=%s, localPort=%d, err=%v", deviceID, localPort, err)
 	}
 }
 
 func removeArkHookReverseForwards(deviceID string) {
-	result, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "fport", "ls"}, 5*time.Second)
+	result, err := hdcExecFunc([]string{"-t", deviceID, "fport", "ls"}, 5*time.Second)
 	if err != nil || !result.Success {
 		return
 	}
@@ -847,39 +888,4 @@ func truncateString(s string, maxLen int) string {
 		return s
 	}
 	return s[:maxLen]
-}
-
-func enableAppDebugWait(deviceID, bundleName string) error {
-	if deviceID == "" || bundleName == "" {
-		return fmt.Errorf("开启启动等待 Hook 需要有效的 deviceID 和 bundleName")
-	}
-	res, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "appdebug", "-b", bundleName, "-p"}, 8*time.Second)
-	if err != nil {
-		return fmt.Errorf("设置 aa appdebug 失败: %w", err)
-	}
-	if !res.Success && !strings.Contains(res.Output, "successfully") {
-		return fmt.Errorf("设置 aa appdebug 失败: %s %s", strings.TrimSpace(res.Output), strings.TrimSpace(res.Error))
-	}
-	log.Printf("[ArkHook] 已开启启动等待 Hook (aa appdebug -b %s -p): device=%s", bundleName, deviceID)
-	return nil
-}
-
-func clearAppDebugWaitForDevice(deviceID string) {
-	if deviceID == "" {
-		return
-	}
-	sessionsMutex.Lock()
-	bundleName, exists := appDebugWaitDevices[deviceID]
-	if exists {
-		delete(appDebugWaitDevices, deviceID)
-	}
-	sessionsMutex.Unlock()
-	if !exists {
-		return
-	}
-	if _, err := hdc.ExecuteHdcWithTimeout([]string{"-t", deviceID, "shell", "aa", "appdebug", "-c"}, 5*time.Second); err != nil {
-		log.Printf("[ArkHook] 取消 aa appdebug 失败: device=%s, bundle=%s, err=%v", deviceID, bundleName, err)
-	} else {
-		log.Printf("[ArkHook] 已取消启动等待 Hook (aa appdebug -c): device=%s, bundle=%s", deviceID, bundleName)
-	}
 }

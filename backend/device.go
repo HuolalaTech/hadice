@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"Hadice/backend/adb"
+	"Hadice/backend/arkhook"
 	"Hadice/backend/device"
 	"Hadice/backend/hdc"
 )
@@ -174,6 +175,7 @@ func (a *App) ConnectDevice(ipPort string) (*hdc.HdcResult, error) {
 
 // DisconnectDevice 断开 TCP 连接
 func (a *App) DisconnectDevice(ipPort string) (*hdc.HdcResult, error) {
+	arkhook.StopAllCaptures(ipPort)
 	return hdc.DisconnectDevice(ipPort)
 }
 

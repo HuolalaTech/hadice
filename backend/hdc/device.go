@@ -5,10 +5,39 @@ import (
 	"log"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"Hadice/backend/device"
 )
+
+var (
+	onDevicesListedMu sync.RWMutex
+	onDevicesListedFn func(connectedDeviceIDs []string)
+)
+
+// SetOnDevicesListed 注册每次成功获取 HDC 设备列表后的回调（传入当前 Connected 的设备 ConnectKey 列表）。
+func SetOnDevicesListed(fn func(connectedDeviceIDs []string)) {
+	onDevicesListedMu.Lock()
+	onDevicesListedFn = fn
+	onDevicesListedMu.Unlock()
+}
+
+func notifyDevicesListed(devices []HdcDevice) {
+	onDevicesListedMu.RLock()
+	fn := onDevicesListedFn
+	onDevicesListedMu.RUnlock()
+	if fn == nil {
+		return
+	}
+	connected := make([]string, 0, len(devices))
+	for _, d := range devices {
+		if d.Status == "Connected" && d.ConnectKey != "" {
+			connected = append(connected, d.ConnectKey)
+		}
+	}
+	fn(connected)
+}
 
 // HdcDevice 设备信息
 type HdcDevice struct {
@@ -64,7 +93,12 @@ func ListDevices(verbose bool) ([]HdcDevice, error) {
 		return nil, err
 	}
 
-	if !result.Success || result.Output == "" || result.Output == "[Empty]" {
+	if !result.Success || strings.Contains(result.Output, "[Fail]") {
+		return []HdcDevice{}, nil
+	}
+
+	if result.Output == "" || result.Output == "[Empty]" {
+		notifyDevicesListed(nil)
 		return []HdcDevice{}, nil
 	}
 
@@ -130,6 +164,7 @@ func ListDevices(verbose bool) ([]HdcDevice, error) {
 		})
 	}
 
+	notifyDevicesListed(devices)
 	return devices, nil
 }
 

@@ -119,6 +119,12 @@ func (a *AppService) ServiceStartup(ctx context.Context, options application.Ser
 		log.Printf("[Backend] cleanup install staging failed: %v", err)
 	}
 
+	arkhook.InitStateDir(userDataDir)
+	hdc.SetOnDevicesListed(arkhook.SyncConnectedDevices)
+	go func() {
+		_, _ = hdc.ListDevices(false)
+	}()
+
 	if applogger.Sugar != nil {
 		applogger.Sugar.Info("[Backend] Application service started")
 	} else {
