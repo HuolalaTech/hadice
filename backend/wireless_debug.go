@@ -2,11 +2,18 @@ package backend
 
 import (
 	"fmt"
+	"net"
 	"strings"
 
 	"Hadice/backend/adb"
 	"Hadice/backend/device"
 	"Hadice/backend/hdc"
+)
+
+const (
+	wirelessModeConnectOnly    = "connectOnly"
+	wirelessModePairAndConnect = "pairAndConnect"
+	pairCodeLength             = 6
 )
 
 type WirelessDebugRequest struct {
@@ -51,16 +58,35 @@ func buildWirelessDebugPlan(req WirelessDebugRequest) (*wirelessCommandPlan, err
 			return nil, fmt.Errorf("请输入安卓设备 IP:端口")
 		}
 		if mode == "" {
-			mode = "connectOnly"
+			mode = wirelessModeConnectOnly
 		}
-		if mode != "connectOnly" {
-			return nil, fmt.Errorf("未知安卓无线调试模式: %s", mode)
-		}
-		return &wirelessCommandPlan{
+		plan := &wirelessCommandPlan{
 			Platform:    device.PlatformAndroid,
 			ConnectArgs: []string{"connect", address},
 			ConnectKey:  address,
-		}, nil
+		}
+		switch mode {
+		case wirelessModeConnectOnly:
+			return plan, nil
+		case wirelessModePairAndConnect:
+			// 手机「使用配对码配对设备」弹窗里的端口与连接端口不同，必须先 pair 再 connect。
+			host := hostFromAddress(address)
+			if host == "" {
+				return nil, fmt.Errorf("无法从 %s 解析出 IP，请完整填写 IP:端口", address)
+			}
+			pairPort := strings.TrimSpace(req.PairPort)
+			if pairPort == "" || strings.Trim(pairPort, "0123456789") != "" {
+				return nil, fmt.Errorf("配对端口必须是数字（手机“使用配对码配对设备”弹窗中的端口）")
+			}
+			pairCode := normalizePairCode(req.PairCode)
+			if len(pairCode) != pairCodeLength {
+				return nil, fmt.Errorf("请输入 %d 位数字配对码", pairCodeLength)
+			}
+			plan.PairArgs = []string{"pair", joinHostPort(host, pairPort), pairCode}
+			return plan, nil
+		default:
+			return nil, fmt.Errorf("未知安卓无线调试模式: %s", mode)
+		}
 
 	case string(device.PlatformHarmonyOS):
 		address := strings.TrimSpace(req.Address)
@@ -90,6 +116,29 @@ func joinHostPort(host string, port string) string {
 		return strings.TrimSpace(host + port)
 	}
 	return fmt.Sprintf("%s:%s", host, port)
+}
+
+// hostFromAddress 从 IP:端口 中取出 IP，兼容 IPv6 的 [::1]:port 写法。
+func hostFromAddress(address string) string {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(address); err == nil {
+		return host
+	}
+	return address
+}
+
+// normalizePairCode 只保留配对码里的数字，便于用户直接粘贴。
+func normalizePairCode(code string) string {
+	var b strings.Builder
+	for _, r := range code {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func adbCommandSucceeded(output string) bool {
@@ -157,6 +206,9 @@ func (a *App) ConnectWirelessDebugDevice(req WirelessDebugRequest) (*WirelessDeb
 			errText = connectResult.Output
 			if connectResult.Error != "" {
 				errText = connectResult.Error
+			}
+			if len(plan.PairArgs) > 0 {
+				errText += "\n配对已完成，若手机上的连接端口已变化，请刷新端口后重试。"
 			}
 		}
 		return &WirelessDebugResult{
